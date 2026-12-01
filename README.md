@@ -83,7 +83,7 @@ The `cdk deploy --all` command deploys seven stacks:
 |-------|-----------------|
 | **FleetIoTStack** | IoT Core thing group, device policy, one thing per vehicle, fleet indexing |
 | **FleetIngestionStack** | Kinesis Data Stream, `fleet_gps_to_kinesis` IoT rule, DynamoDB tables (vehicle state, GPS history, dispatch, WebSocket connections), GPS Processor and active-vehicles-counter Lambdas, two SQS dead letter queues |
-| **FleetPhase2TablesStack** | Multi-tenant tables, analytics aggregation, GSIs on core tables |
+| **FleetPhase2TablesStack** | Tenant-tagged tables (illustrative), analytics aggregation, GSIs on core tables |
 | **FleetLocationStack** | Amazon Location Service tracker, geofence collection, map, place index, route calculator, `fleet_gps_to_location` IoT rule, geofence handler and email processor Lambdas |
 | **FleetMonitoringStack** | CloudWatch dashboard, alarms, SNS alerting topic |
 | **FleetApiStack** | REST API, WebSocket API, Cognito user pool, vehicle/tenant/analytics Lambdas |
@@ -141,7 +141,7 @@ Positions reach Amazon Location Service without a Lambda in the path. Devices pu
 
 ## Dispatch system integration
 
-The platform provides two integration patterns. For complete API reference and code examples, see the [CLI & Developer Guide](./docs/cli-developer.md).
+The platform provides two integration patterns for illustration; harden them before connecting a real dispatch system. For complete API reference and code examples, see the [CLI & Developer Guide](./docs/cli-developer.md).
 
 ### REST API
 
