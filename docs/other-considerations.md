@@ -613,7 +613,7 @@ Below are scaling-related security topics relevant to fleet operators considerin
 ### Access control
 
 1. **Least privilege**: IoT policies use [thing policy variables](https://docs.aws.amazon.com/iot/latest/developerguide/thing-policy-variables.html) so each device can only publish to its own topic. The demo deploys this pattern ✅.
-2. **Multi-tenant isolation**: For multi-tenant deployments, use the `tenantId` Cognito attribute (already in the demo's user pool) plus tenant-scoped DynamoDB queries via the GSIs deployed in `FleetPhase2TablesStack`.
+2. **Multi-tenant isolation**: The demo's tenant checks are illustrative and do not isolate tenants (see the note at the top of the [README](../README.md)). For multi-tenant deployments, deny requests when `tenantId` is missing, set `tenantId` when a vehicle is registered, make the `custom:tenantId` Cognito attribute writable only by administrators, and use tenant-scoped DynamoDB queries via the GSIs deployed in `FleetPhase2TablesStack`.
 3. **API authentication**: Cognito JWT tokens (1-hour expiration) enforced by API Gateway authorizer ✅.
 4. **Audit logging**: CloudTrail at the account level captures all API calls. Verify it's enabled in your account before running this demo with real data.
 

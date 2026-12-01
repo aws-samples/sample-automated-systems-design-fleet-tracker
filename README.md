@@ -2,6 +2,8 @@
 
 A real-time GPS fleet tracking backend built on AWS serverless services, designed for small to medium fleets (20–200 vehicles). This repository contains infrastructure-as-code, Lambda handlers, vehicle simulator, and demo dashboard to quickly visualize the components for a proof of concept.
 
+> **Important:** This is sample code for learning and proof-of-concept work, not a production fleet tracking solution. The demo dashboard and map are a minimal visualization of the backend components. The multi-tenant code (the `tenantId` checks in the vehicle, job and analytics APIs and the `custom:tenantId` Cognito attribute) is illustrative and is not a tenant isolation control: vehicles without a `tenantId` are visible to every signed-in user, requests without a tenant claim fall back to a `default` tenant, and users can change their own `custom:tenantId`. Do not rely on it to separate customers' data. If you build on this sample, deny access when `tenantId` is missing, assign `tenantId` when a vehicle is registered, and make `custom:tenantId` writable only by administrators.
+
 ---
 
 ## Prerequisites
