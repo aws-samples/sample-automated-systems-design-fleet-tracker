@@ -194,7 +194,7 @@ aws kinesis wait stream-not-exists --stream-name "$GPS_STREAM" --region "$AWS_RE
 # 16. Local certificate files
 echo "=== Deleting Local Certificates ==="
 if [ -d "./certs" ]; then
-  rm -f ./certs/vehicle-*
+  rm -fr ./certs/vehicle-*
   echo "  Removed local certificate files"
 fi
 
