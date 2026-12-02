@@ -9,14 +9,13 @@
  * are sent by the native `location` IoT rule action (GpsToLocationRule in
  * LocationStack), which writes to the tracker directly with no Lambda in the path.
  * 
- * Requirements: 2.5, 2.6, 2.7, 6.4, 11.2, 11.3, 12.6
  * - Lambda Kinesis consumer processes batches and upserts DynamoDB
  * - DynamoDB record includes: vehicleId (PK), position, heading, speed, lastSeen, status, assignedJob
  * - Lambda archives each GPS update to gps-history table
  * - TTL on gps-history records (24 hours) to auto-expire old data
- * - Uses timestamp from GPS payload (11.2)
- * - Logs warning for stale timestamps (11.3)
- * - Preserves tenantId on updates (12.6)
+ * - Uses timestamp from GPS payload
+ * - Logs warning for stale timestamps
+ * - Assigns VEHICLE_TENANT_ID on a vehicle's first report and never changes it after
  * 
  * Configuration: batch size 10, 5s window (configured in CDK)
  */
@@ -46,11 +45,15 @@ const ddb = DynamoDBDocumentClient.from(ddbClient, {
 // Environment variables
 const VEHICLE_STATE_TABLE = process.env.VEHICLE_STATE_TABLE!;
 const GPS_HISTORY_TABLE = process.env.GPS_HISTORY_TABLE!;
+// Tenant assigned to a vehicle the first time it reports. Set by the ingestion stack
+// from infra/lib/tenancy.ts. The value never comes from the device payload, so a
+// device cannot choose its tenant.
+const VEHICLE_TENANT_ID = process.env.VEHICLE_TENANT_ID;
 
 // TTL duration: 24 hours in seconds
 const TTL_DURATION_SECONDS = 24 * 60 * 60;
 
-// Stale timestamp threshold: 5 minutes in milliseconds (Requirement 11.3)
+// Stale timestamp threshold: 5 minutes in milliseconds
 const STALE_TIMESTAMP_THRESHOLD_MS = 5 * 60 * 1000;
 
 /**
@@ -80,10 +83,17 @@ function calculateTtl(gpsTimestamp: string): number {
  *   and preserve existing status/assignedJobId set by the vehicle-api
  * - This prevents the GPS processor from overwriting job-related statuses (en-route, returning, on-site)
  *
- * Requirement 12.6: Preserves existing tenantId when updating Vehicle_State records
- * The UpdateCommand only updates specified fields, leaving tenantId unchanged
+ * Preserves existing tenantId when updating Vehicle_State records.
+ * The update also sets tenantId with if_not_exists, so a vehicle's first report
+ * registers it under VEHICLE_TENANT_ID and later reports never change it. The vehicle
+ * API denies access to records without a tenantId.
  */
 async function upsertVehicleState(gpsMessage: GpsMessage & { status?: string }): Promise<void> {
+  if (!VEHICLE_TENANT_ID) {
+    // Fail closed: without a tenant the record would be unreachable through the API.
+    throw new Error("VEHICLE_TENANT_ID is not configured");
+  }
+
   // If GPS message includes explicit status (e.g., from simulator), update status
   const hasExplicitStatus = 'status' in gpsMessage && gpsMessage.status !== undefined;
 
@@ -101,12 +111,14 @@ async function upsertVehicleState(gpsMessage: GpsMessage & { status?: string }):
     ":speed": gpsMessage.speed,
     ":ignition": gpsMessage.ignition,
     ":lastSeen": gpsMessage.timestamp,
+    ":tenantId": VEHICLE_TENANT_ID,
   };
+  const setTenant = "tenantId = if_not_exists(tenantId, :tenantId)";
 
   if (hasExplicitStatus) {
     // Simulator or explicit status override - set status directly
     const status = gpsMessage.status as VehicleStatus;
-    updateExpression = `SET #position = :position, #heading = :heading, #speed = :speed, #ignition = :ignition, #lastSeen = :lastSeen, #status = :status`;
+    updateExpression = `SET #position = :position, #heading = :heading, #speed = :speed, #ignition = :ignition, #lastSeen = :lastSeen, #status = :status, ${setTenant}`;
     expressionAttributeNames["#status"] = "status";
     expressionAttributeValues[":status"] = status;
 
@@ -117,7 +129,7 @@ async function upsertVehicleState(gpsMessage: GpsMessage & { status?: string }):
   } else {
     // No explicit status - only update telemetry fields
     // Preserve existing status and assignedJobId set by vehicle-api
-    updateExpression = `SET #position = :position, #heading = :heading, #speed = :speed, #ignition = :ignition, #lastSeen = :lastSeen`;
+    updateExpression = `SET #position = :position, #heading = :heading, #speed = :speed, #ignition = :ignition, #lastSeen = :lastSeen, ${setTenant}`;
   }
 
   await ddb.send(
@@ -154,8 +166,8 @@ async function archiveGpsHistory(gpsMessage: GpsMessage): Promise<void> {
 }
 
 /**
- * Check if timestamp is stale (older than 5 minutes) (Task 9.3)
- * Requirement 11.3: Log warning for timestamps older than 5 minutes
+ * Check if timestamp is stale (older than 5 minutes)
+ * Log warning for timestamps older than 5 minutes
  */
 function checkStaleTimestamp(gpsMessage: GpsMessage): void {
   const messageTime = new Date(gpsMessage.timestamp).getTime();
@@ -176,19 +188,17 @@ function checkStaleTimestamp(gpsMessage: GpsMessage): void {
 
 /**
  * Process a single GPS record
- * Requirements: 7.1, 7.2, 7.4, 8.4, 11.2, 11.3
- * - Uses timestamp from GPS payload (11.2)
- * - Logs warning for stale timestamps (11.3)
- * - Sends to Tracker (7.1, 7.2) with failure isolation (7.4)
- * - DynamoDB updates independent of Tracker (8.4)
+ * - Uses timestamp from GPS payload
+ * - Logs warning for stale timestamps
+ * - Updates vehicle state and archives history (the tracker is updated by an IoT rule)
  */
 async function processGpsRecord(record: KinesisStreamRecord): Promise<void> {
   const gpsMessage = parseGpsMessage(record);
   
-  // Requirement 11.3: Check for stale timestamp and log warning
+  // Check for stale timestamp and log warning
   checkStaleTimestamp(gpsMessage);
   
-  // Log structured JSON for observability (Requirement 9.5)
+  // Log structured JSON for observability
   console.log(JSON.stringify({
     level: "INFO",
     message: "Processing GPS update",

@@ -63,7 +63,7 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-// Requirement 3.3: Query email subscriptions for tenant
+// Query email subscriptions for tenant
 async function getVerifiedSubscribers(tenantId: string): Promise<EmailSubscription[]> {
   log("INFO", "Querying email subscriptions", { tenantId });
   
@@ -82,7 +82,7 @@ async function getVerifiedSubscribers(tenantId: string): Promise<EmailSubscripti
   return subscribers;
 }
 
-// Requirement 3.4: Send email via SES with job details
+// Send email via SES with job details
 async function sendEmail(
   toEmail: string,
   notification: JobCompletionNotification,
@@ -120,7 +120,7 @@ This is an automated notification from the Fleet Tracking Platform.
   });
 }
 
-// Requirement 3.6: Send email with retry and exponential backoff
+// Send email with retry and exponential backoff
 async function sendEmailWithRetry(
   toEmail: string,
   notification: JobCompletionNotification,

@@ -2,6 +2,8 @@
 
 A real-time GPS fleet tracking backend built on AWS serverless services, designed for small to medium fleets (20–200 vehicles). This repository contains infrastructure-as-code, Lambda handlers, vehicle simulator, and demo dashboard to quickly visualize the components for a proof of concept.
 
+> **Important:** This is sample code for learning and proof-of-concept work, not a production fleet tracking solution. The demo dashboard and map are a minimal visualization of the backend components. The multi-tenant code shows the pattern for tenant isolation but is not a complete multi-tenant solution. The REST and WebSocket APIs deny any request whose user has no `custom:tenantId` and any record without a matching `tenantId`, and users cannot change their own `custom:tenantId`. The sample still has a single demo tenant (`demo-tenant`, set in `infra/lib/tenancy.ts`): every vehicle joins it the first time it reports, and there is no vehicle onboarding flow, no per-tenant IoT, Location Service or encryption-key separation, and list queries scan and filter instead of using tenant-keyed indexes. Before you use it to separate customers' data, add a registration step that assigns each vehicle and user to its own tenant, query by tenant key, and review isolation in every service the data passes through.
+
 ---
 
 ## Prerequisites
@@ -81,7 +83,7 @@ The `cdk deploy --all` command deploys seven stacks:
 |-------|-----------------|
 | **FleetIoTStack** | IoT Core thing group, device policy, one thing per vehicle, fleet indexing |
 | **FleetIngestionStack** | Kinesis Data Stream, `fleet_gps_to_kinesis` IoT rule, DynamoDB tables (vehicle state, GPS history, dispatch, WebSocket connections), GPS Processor and active-vehicles-counter Lambdas, two SQS dead letter queues |
-| **FleetPhase2TablesStack** | Multi-tenant tables, analytics aggregation, GSIs on core tables |
+| **FleetPhase2TablesStack** | Tenants table (empty until you create tenants), email subscriptions, analytics aggregation, GSIs on core tables |
 | **FleetLocationStack** | Amazon Location Service tracker, geofence collection, map, place index, route calculator, `fleet_gps_to_location` IoT rule, geofence handler and email processor Lambdas |
 | **FleetMonitoringStack** | CloudWatch dashboard, alarms, SNS alerting topic |
 | **FleetApiStack** | REST API, WebSocket API, Cognito user pool, vehicle/tenant/analytics Lambdas |
@@ -139,12 +141,12 @@ Positions reach Amazon Location Service without a Lambda in the path. Devices pu
 
 ## Dispatch system integration
 
-The platform provides two integration patterns. For complete API reference and code examples, see the [CLI & Developer Guide](./docs/cli-developer.md).
+The platform provides two integration patterns for illustration; harden them before connecting a real dispatch system. For complete API reference and code examples, see the [CLI & Developer Guide](./docs/cli-developer.md).
 
 ### REST API
 
 ```bash
-GET  /vehicles                    # All vehicles with current positions
+GET  /vehicles                    # Your tenant's vehicles with current positions
 GET  /vehicles/{id}               # Single vehicle detail
 GET  /vehicles/{id}/history       # Historical track (24h)
 POST /jobs                        # Dispatch a job
@@ -242,7 +244,8 @@ See [CloudWatch Monitoring Guide](./docs/cloudwatch.md) for thresholds, custom m
 # 3. Destroy all CDK stacks
 cd infra && npx cdk destroy --all --force && cd ..
 
-# 4. Remove orphaned resources (certificates, log groups, S3 buckets)
+# 4. Remove what CDK keeps (tables, stream, user pool) and orphaned resources, then
+#    check nothing is left. Exits 1 and lists any leftovers; a redeploy fails until they are gone.
 ./scripts/post-cleanup.sh
 ```
 

@@ -32,6 +32,9 @@ import { handler } from "./index";
 const ddbMock = mockClient(DynamoDBDocumentClient);
 const locationMock = mockClient(LocationClient);
 
+// Tenant of the signed-in test user and of the sample records
+const TEST_TENANT = "tenant-123";
+
 // Helper to create API Gateway event
 function createEvent(
   httpMethod: string,
@@ -52,7 +55,7 @@ function createEvent(
     multiValueHeaders: {},
     isBase64Encoded: false,
     stageVariables: null,
-    requestContext: {} as any,
+    requestContext: { authorizer: { claims: { "custom:tenantId": TEST_TENANT } } } as any,
     resource: "",
     multiValueQueryStringParameters: null,
   };
@@ -61,6 +64,7 @@ function createEvent(
 // Sample data
 const sampleVehicle = {
   vehicleId: "vehicle-001",
+  tenantId: TEST_TENANT,
   position: { lat: 37.7749, lng: -122.4194 },
   heading: 180,
   speed: 35,
@@ -72,6 +76,7 @@ const sampleVehicle = {
 const sampleJob = {
   jobId: "job-123",
   vehicleId: "vehicle-001",
+  tenantId: TEST_TENANT,
   address: "123 Main St, San Francisco, CA",
   coordinates: { lat: 37.7849, lng: -122.4094 },
   status: "en-route",
@@ -387,8 +392,8 @@ describe("Vehicle API Lambda", () => {
     });
   });
 
-  // Task 6.9: Unit tests for vehicle API enhancements
-  describe("POST /jobs - Vehicle Availability Check (Task 6.3)", () => {
+  // Unit tests for vehicle API enhancements
+  describe("POST /jobs - Vehicle Availability Check", () => {
     it("should create job when vehicle is available", async () => {
       const availableVehicle = { ...sampleVehicle, status: "available" };
       ddbMock.on(GetCommand).resolves({ Item: availableVehicle });
@@ -464,7 +469,7 @@ describe("Vehicle API Lambda", () => {
     });
   });
 
-  describe("POST /jobs - Coordinate Validation (Task 6.5)", () => {
+  describe("POST /jobs - Coordinate Validation", () => {
     it("should create job with valid coordinates from geocoding", async () => {
       const availableVehicle = { ...sampleVehicle, status: "available" };
       ddbMock.on(GetCommand).resolves({ Item: availableVehicle });
@@ -537,7 +542,7 @@ describe("Vehicle API Lambda", () => {
     });
   });
 
-  describe("POST /subscriptions/email (Task 6.1)", () => {
+  describe("POST /subscriptions/email", () => {
     it("should subscribe email successfully", async () => {
       // Reset mocks and set up specific mock for this test
       ddbMock.reset();
@@ -591,7 +596,7 @@ describe("Vehicle API Lambda", () => {
     });
   });
 
-  describe("DELETE /subscriptions/email (Task 6.1)", () => {
+  describe("DELETE /subscriptions/email", () => {
     it("should unsubscribe email successfully", async () => {
       // Reset mocks and set up specific mock for this test
       ddbMock.reset();

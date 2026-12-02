@@ -2,7 +2,6 @@
  * Vehicle API Lambda Handler
  * REST API for vehicle CRUD operations and job management
  *
- * Requirements: 3.4, 3.5, 5.3, 5.7, 5.9, 5.10, 8.9
  * - GET /vehicles - List all vehicles with current state
  * - GET /vehicles/{id} - Get single vehicle details
  * - GET /vehicles/{id}/history - Get vehicle GPS history (last 24h)
@@ -85,8 +84,11 @@ export const handler = async (
   try {
     const { httpMethod, path, pathParameters } = event;
     
-    // Task 13.4: Extract tenantId for all requests (Requirements 12.3, 12.4)
+    // Extract tenantId for all requests
     const tenantId = extractTenantId(event);
+    if (!tenantId) {
+      return response(403, { error: "Forbidden", message: "No tenant assigned to this user" });
+    }
 
     // Route: GET /vehicles
     if (httpMethod === "GET" && path === "/vehicles") {
@@ -120,7 +122,7 @@ export const handler = async (
     }
 
     // Route: GET /vehicles/{id}/eta
-    // Requirements: 3.4, 3.5, 5.7, 5.10 - Calculate ETA to destination address
+    // Calculate ETA to destination address
     if (httpMethod === "GET" && path.match(/^\/vehicles\/[^/]+\/eta$/) && pathParameters?.id) {
       const destination = event.queryStringParameters?.destination;
       if (!destination) {
@@ -151,15 +153,13 @@ export const handler = async (
       return await updateJob(pathParameters.id, body, tenantId);
     }
 
-    // Route: POST /subscriptions/email - Subscribe to notifications (Task 6.1)
-    // Requirements: 3.7
+    // Route: POST /subscriptions/email - Subscribe to notifications
     if (httpMethod === "POST" && path === "/subscriptions/email") {
       const body = JSON.parse(event.body || "{}");
       return await subscribeEmail(tenantId, body);
     }
 
-    // Route: DELETE /subscriptions/email - Unsubscribe from notifications (Task 6.1)
-    // Requirements: 3.7
+    // Route: DELETE /subscriptions/email - Unsubscribe from notifications
     if (httpMethod === "DELETE" && path === "/subscriptions/email") {
       const body = JSON.parse(event.body || "{}");
       return await unsubscribeEmail(tenantId, body);
@@ -178,15 +178,15 @@ export const handler = async (
 
 /**
  * GET /vehicles - List all vehicles with current state
- * Task 13.4: Filter by tenantId (Requirements 12.3)
+ * Filter by tenantId
  */
 async function listVehicles(tenantId: string): Promise<APIGatewayProxyResult> {
-  // Task 13.4: Use GSI to query by tenantId for tenant-scoped results
+  // Use GSI to query by tenantId for tenant-scoped results
   // For demo, we scan and filter. In production, use tenantId-index GSI
   const result = await docClient.send(
     new ScanCommand({
       TableName: VEHICLE_STATE_TABLE,
-      FilterExpression: "tenantId = :tenantId OR attribute_not_exists(tenantId)",
+      FilterExpression: "tenantId = :tenantId",
       ExpressionAttributeValues: {
         ":tenantId": tenantId,
       },
@@ -205,7 +205,7 @@ async function listVehicles(tenantId: string): Promise<APIGatewayProxyResult> {
 
 /**
  * GET /vehicles/{id} - Get single vehicle details with current job
- * Task 13.4: Verify tenant access (Requirements 12.3, 12.5)
+ * Verify tenant access
  */
 async function getVehicle(vehicleId: string, tenantId: string): Promise<APIGatewayProxyResult> {
   // Get vehicle state
@@ -222,9 +222,9 @@ async function getVehicle(vehicleId: string, tenantId: string): Promise<APIGatew
 
   const vehicle = vehicleResult.Item as VehicleState;
 
-  // Task 13.4: Verify tenant access (Requirement 12.5)
-  // Return 403 Forbidden for cross-tenant access attempts
-  if (vehicle.tenantId && vehicle.tenantId !== tenantId) {
+  // Verify tenant access
+  // Return 403 Forbidden if the vehicle has no tenant or belongs to another tenant
+  if (!vehicle.tenantId || vehicle.tenantId !== tenantId) {
     return response(403, {
       error: "Forbidden",
       message: "Access denied to this vehicle",
@@ -257,7 +257,7 @@ async function getVehicle(vehicleId: string, tenantId: string): Promise<APIGatew
 
 /**
  * GET /vehicles/{id}/history - Get vehicle GPS history (last 24h by default)
- * Task 13.4: Verify tenant access (Requirements 12.3, 12.5)
+ * Verify tenant access
  */
 async function getVehicleHistory(
   vehicleId: string,
@@ -278,8 +278,8 @@ async function getVehicleHistory(
 
   const vehicle = vehicleResult.Item as VehicleState;
 
-  // Task 13.4: Verify tenant access (Requirement 12.5)
-  if (vehicle.tenantId && vehicle.tenantId !== tenantId) {
+  // Verify tenant access
+  if (!vehicle.tenantId || vehicle.tenantId !== tenantId) {
     return response(403, {
       error: "Forbidden",
       message: "Access denied to this vehicle",
@@ -317,8 +317,7 @@ async function getVehicleHistory(
 
 /**
  * GET /vehicles/{id}/eta - Calculate ETA from vehicle's current position to destination
- * Requirements: 3.4, 3.5, 5.7, 5.10
- * Task 13.4: Verify tenant access (Requirements 12.3, 12.5)
+ * Verify tenant access
  * - Geocodes destination address using Place Index
  * - Calculates route and ETA using Routes API
  * - Returns ETA with duration and distance
@@ -342,8 +341,8 @@ async function calculateEta(
 
   const vehicle = vehicleResult.Item as VehicleState;
 
-  // Task 13.4: Verify tenant access (Requirement 12.5)
-  if (vehicle.tenantId && vehicle.tenantId !== tenantId) {
+  // Verify tenant access
+  if (!vehicle.tenantId || vehicle.tenantId !== tenantId) {
     return response(403, {
       error: "Forbidden",
       message: "Access denied to this vehicle",
@@ -358,7 +357,7 @@ async function calculateEta(
   }
 
   // Geocode the destination address to coordinates
-  // Requirements: 3.5 - Place Index geocodes job addresses to coordinates
+  // Place Index geocodes job addresses to coordinates
   const geocodeResult = await locationClient.send(
     new SearchPlaceIndexForTextCommand({
       IndexName: PLACE_INDEX_NAME,
@@ -378,7 +377,7 @@ async function calculateEta(
   const [lng, lat] = place.Geometry!.Point!;
 
   // Calculate route and ETA using Routes API
-  // Requirements: 3.4 - Routes API calculates ETAs from current vehicle position to job site address
+  // Routes API calculates ETAs from current vehicle position to job site address
   const routeResult = await locationClient.send(
     new CalculateRouteCommand({
       CalculatorName: ROUTE_CALCULATOR_NAME,
@@ -421,9 +420,9 @@ async function calculateEta(
  * POST /jobs - Create new job/dispatch assignment
  * Geocodes address, calculates ETA, creates geofence for auto-arrival
  * 
- * Task 6.3: Check vehicle availability before job assignment
- * Task 6.5: Validate geofence coordinates
- * Task 13.2: Set tenantId on job creation (Requirements 12.2, 12.4)
+ * Check vehicle availability before job assignment
+ * Validate geofence coordinates
+ * Set tenantId on job creation
  */
 async function createJob(request: CreateJobRequest, tenantId: string): Promise<APIGatewayProxyResult> {
   const { address, vehicleId, description } = request;
@@ -450,15 +449,15 @@ async function createJob(request: CreateJobRequest, tenantId: string): Promise<A
 
   const vehicle = vehicleResult.Item as VehicleState;
 
-  // Task 13.4: Verify tenant access to vehicle (Requirement 12.5)
-  if (vehicle.tenantId && vehicle.tenantId !== tenantId) {
+  // Verify tenant access to vehicle
+  if (!vehicle.tenantId || vehicle.tenantId !== tenantId) {
     return response(403, {
       error: "Forbidden",
       message: "Access denied to this vehicle",
     });
   }
 
-  // Task 6.3: Check vehicle availability (Requirements 4.7, 4.8)
+  // Check vehicle availability
   // Vehicle must be "available" to accept new jobs
   if (vehicle.status !== "available") {
     return response(400, {
@@ -493,7 +492,7 @@ async function createJob(request: CreateJobRequest, tenantId: string): Promise<A
   const place = geocodeResult.Results[0].Place!;
   const [lng, lat] = place.Geometry!.Point!;
 
-  // Task 6.5: Validate geofence coordinates (Requirement 5.4)
+  // Validate geofence coordinates
   const coordValidation = validateCoordinates(lat, lng);
   if (!coordValidation.valid) {
     return response(400, {
@@ -538,7 +537,7 @@ async function createJob(request: CreateJobRequest, tenantId: string): Promise<A
   const geofenceId = `job-${jobId}`;
 
   // Create geofence at job site for auto-arrival detection
-  // Requirements: 3.7 - Geofence (100m radius) auto-created when job is assigned
+  // Geofence (100m radius) auto-created when job is assigned
   await locationClient.send(
     new PutGeofenceCommand({
       CollectionName: GEOFENCE_COLLECTION_NAME,
@@ -555,7 +554,7 @@ async function createJob(request: CreateJobRequest, tenantId: string): Promise<A
   const now = new Date().toISOString();
 
   // Create dispatch assignment record
-  // Task 13.2: Set tenantId from authenticated user's claims (Requirement 12.2, 12.4)
+  // Set tenantId from authenticated user's claims
   const assignment: DispatchAssignment = {
     jobId,
     vehicleId,
@@ -566,7 +565,7 @@ async function createJob(request: CreateJobRequest, tenantId: string): Promise<A
     eta,
     distanceKm,
     createdAt: now,
-    tenantId, // Task 13.2: Include tenantId on job creation
+    tenantId, // Include tenantId on job creation
   };
 
   await docClient.send(
@@ -633,19 +632,19 @@ async function createJob(request: CreateJobRequest, tenantId: string): Promise<A
 
 /**
  * GET /jobs - List jobs with optional filtering
- * Task 13.4: Filter by tenantId (Requirements 12.3)
+ * Filter by tenantId
  */
 async function listJobs(
-  status?: JobStatus,
-  vehicleId?: string,
-  tenantId?: string
+  status: JobStatus | undefined,
+  vehicleId: string | undefined,
+  tenantId: string
 ): Promise<APIGatewayProxyResult> {
   // For demo simplicity, we scan the table
   // In production, use GSIs for efficient queries by status/vehicleId/tenantId
   const result = await docClient.send(
     new ScanCommand({
       TableName: DISPATCH_TABLE,
-      FilterExpression: "tenantId = :tenantId OR attribute_not_exists(tenantId)",
+      FilterExpression: "tenantId = :tenantId",
       ExpressionAttributeValues: {
         ":tenantId": tenantId,
       },
@@ -675,7 +674,7 @@ async function listJobs(
 
 /**
  * PUT /jobs/{id} - Update job status
- * Task 13.4: Verify tenant access (Requirements 12.3, 12.5)
+ * Verify tenant access
  */
 async function updateJob(
   jobId: string,
@@ -712,8 +711,8 @@ async function updateJob(
 
   const job = jobResult.Items[0] as DispatchAssignment;
 
-  // Task 13.4: Verify tenant access (Requirement 12.5)
-  if (job.tenantId && job.tenantId !== tenantId) {
+  // Verify tenant access
+  if (!job.tenantId || job.tenantId !== tenantId) {
     return response(403, {
       error: "Forbidden",
       message: "Access denied to this job",
@@ -785,16 +784,13 @@ async function updateJob(
 
 /**
  * Extract tenantId from JWT claims or default
- * Requirements: 13.3 - Extract tenantId from JWT token
+ * Extract tenantId from JWT token
  */
-function extractTenantId(event: APIGatewayProxyEvent): string {
-  // Try to get tenantId from Cognito authorizer claims
+function extractTenantId(event: APIGatewayProxyEvent): string | null {
+  // Cognito authorizer claims. No fallback tenant: a caller without a tenant is denied.
   const claims = event.requestContext.authorizer?.claims;
-  if (claims && claims["custom:tenantId"]) {
-    return claims["custom:tenantId"] as string;
-  }
-  // Fallback to default tenant for demo
-  return "default";
+  const tenantId = claims?.["custom:tenantId"];
+  return typeof tenantId === "string" && tenantId.length > 0 ? tenantId : null;
 }
 
 /**
@@ -806,8 +802,8 @@ function isValidEmail(email: string): boolean {
 }
 
 /**
- * Validate geofence coordinates (Task 6.5)
- * Requirements: 5.4 - Validate latitude in range [-90, 90], longitude in range [-180, 180]
+ * Validate geofence coordinates
+ * Validate latitude in range [-90, 90], longitude in range [-180, 180]
  */
 function validateCoordinates(lat: number, lng: number): { valid: boolean; error?: string } {
   if (typeof lat !== "number" || isNaN(lat)) {
@@ -826,8 +822,8 @@ function validateCoordinates(lat: number, lng: number): { valid: boolean; error?
 }
 
 /**
- * POST /subscriptions/email - Subscribe to notifications (Task 6.1)
- * Requirements: 3.7 - Email subscription endpoints
+ * POST /subscriptions/email - Subscribe to notifications
+ * Email subscription endpoints
  */
 async function subscribeEmail(
   tenantId: string,
@@ -881,8 +877,8 @@ async function subscribeEmail(
 }
 
 /**
- * DELETE /subscriptions/email - Unsubscribe from notifications (Task 6.1)
- * Requirements: 3.7 - Email subscription endpoints
+ * DELETE /subscriptions/email - Unsubscribe from notifications
+ * Email subscription endpoints
  */
 async function unsubscribeEmail(
   tenantId: string,

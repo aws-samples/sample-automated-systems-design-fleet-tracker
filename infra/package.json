@@ -9,13 +9,13 @@
     "test": "jest"
   },
   "dependencies": {
-    "aws-cdk-lib": "^2.267.0",
+    "aws-cdk-lib": "^2.278.0",
     "constructs": "^10.8.1"
   },
   "devDependencies": {
     "@types/jest": "^30.0.0",
     "@types/node": "^26.4.1",
-    "aws-cdk": "^2.1139.0",
+    "aws-cdk": "^2.1149.0",
     "aws-jwt-verify": "^5.2.1",
     "esbuild": "^0.28.2",
     "jest": "^30.5.1",
@@ -25,7 +25,10 @@
   "overrides": {
     "js-yaml": "^4.2.0",
     "babel-plugin-istanbul": "^8.0.0",
-    "glob": "^13.0.6"
+    "glob": "^14.0.6",
+    "test-exclude": {
+      "minimatch": "^11.0.10"
+    }
   },
   "allowScripts": {
     "esbuild": true,

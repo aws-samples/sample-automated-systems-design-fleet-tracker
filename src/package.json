@@ -38,7 +38,10 @@
     "fast-xml-parser": "^5.7.0",
     "js-yaml": "^4.2.0",
     "babel-plugin-istanbul": "^8.0.0",
-    "glob": "^13.0.6"
+    "glob": "^14.0.6",
+    "test-exclude": {
+      "minimatch": "^11.0.10"
+    }
   },
   "allowScripts": {
     "unrs-resolver": true,

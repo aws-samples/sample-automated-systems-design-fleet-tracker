@@ -1,8 +1,8 @@
 /**
  * Analytics Aggregator Lambda Handler
  * 
- * Task 20: Daily aggregation of analytics metrics
- * Requirements: 19.1-19.6
+ * Daily aggregation of analytics metrics
+ * 19.6
  * 
  * Triggered by EventBridge scheduled rule at midnight UTC.
  * Processes completed jobs from previous day and calculates:

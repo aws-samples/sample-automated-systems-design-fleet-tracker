@@ -136,7 +136,7 @@ export async function updateJob(jobId: string, updates: Partial<Job>): Promise<J
   });
 }
 
-// Analytics endpoints (Task 22)
+// Analytics endpoints
 export interface JobMetrics {
   totalJobs: number;
   completedJobs: number;
@@ -213,7 +213,7 @@ export async function getRouteMetrics(
   return apiRequest<RouteMetrics>(`/analytics/routes${query}`);
 }
 
-// Export chart data as CSV (Task 22.5)
+// Export chart data as CSV
 export function exportToCsv<T extends object>(data: T[], filename: string): void {
   if (data.length === 0) return;
   

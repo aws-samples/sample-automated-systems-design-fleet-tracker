@@ -2,9 +2,9 @@
  * Property-Based Tests for Tenant Management API
  * 
  * Properties tested:
- * - Property 29: Tenant ID Format (Requirements 14.2)
- * - Property 30: Disabled Tenant Authentication Block (Requirements 14.5)
- * - Property 31: Admin API Authorization (Requirements 14.6)
+ * - Tenant ID Format
+ * - Disabled Tenant Authentication Block
+ * - Admin API Authorization
  */
 
 import * as fc from "fast-check";
@@ -47,10 +47,9 @@ describe("Tenant API Property Tests", () => {
   });
 
   /**
-   * Property 29: Tenant ID Format
-   * Requirements: 14.2
+   * Tenant ID Format
    */
-  describe("Property 29: Tenant ID Format", () => {
+  describe("Tenant ID Format", () => {
     it("should generate valid UUID for tenantId", async () => {
       await fc.assert(
         fc.asyncProperty(
@@ -80,10 +79,9 @@ describe("Tenant API Property Tests", () => {
   });
 
   /**
-   * Property 31: Admin API Authorization
-   * Requirements: 14.6
+   * Admin API Authorization
    */
-  describe("Property 31: Admin API Authorization", () => {
+  describe("Admin API Authorization", () => {
     it("should deny all non-admin requests to /admin/* endpoints", async () => {
       await fc.assert(
         fc.asyncProperty(

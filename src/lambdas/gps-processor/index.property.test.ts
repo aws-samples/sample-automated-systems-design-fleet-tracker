@@ -4,12 +4,12 @@
  * Tests universal correctness properties using fast-check library.
  * 
  * Properties tested:
- * - Property 14: Tracker Position Update Structure (Requirements 7.1, 7.2)
- * - Property 15: Tracker Failure Isolation (Requirement 7.4)
- * - Property 16: DynamoDB Independence from Tracker Filtering (Requirement 8.4)
- * - Property 21: GPS Timestamp Preservation (Requirement 11.2)
- * - Property 22: Stale Timestamp Processing (Requirement 11.3)
- * - Property 26: TenantId Preservation on Update (Requirement 12.6)
+ * - Tracker Position Update Structure
+ * - Tracker Failure Isolation
+ * - DynamoDB Independence from Tracker Filtering
+ * - GPS Timestamp Preservation
+ * - Stale Timestamp Processing
+ * - TenantId Preservation on Update
  */
 
 import * as fc from "fast-check";
@@ -20,6 +20,7 @@ import { KinesisStreamEvent, KinesisStreamRecord } from "aws-lambda";
 // Set environment variables BEFORE importing handler
 process.env.VEHICLE_STATE_TABLE = "vehicle-current-state";
 process.env.GPS_HISTORY_TABLE = "gps-history";
+process.env.VEHICLE_TENANT_ID = "test-tenant";
 
 // Import handler AFTER setting environment variables
 import { handler } from "./index";
@@ -88,15 +89,14 @@ describe("GPS Processor Property Tests", () => {
   // the native `location` IoT rule action, covered in infra/test/location-stack.test.ts.
 
   /**
-   * Property 16: DynamoDB Independence from Location Path Filtering
-   * Requirements: 8.4
+   * DynamoDB Independence from Location Path Filtering
    * 
    * For any GPS message, DynamoDB should receive every position update. This is the
    * invariant that makes the two-rule split safe: the Location Service path may be
    * filtered to control tracker and geofence costs, but the Kinesis -> Lambda ->
    * DynamoDB path is never filtered, so route playback stays complete.
    */
-  describe("Property 16: DynamoDB Independence from Location Path Filtering", () => {
+  describe("DynamoDB Independence from Location Path Filtering", () => {
     it("should update DynamoDB for every GPS message", async () => {
       await fc.assert(
         fc.asyncProperty(gpsMessageArb, async (gpsMessage) => {
@@ -132,13 +132,12 @@ describe("GPS Processor Property Tests", () => {
   });
 
   /**
-   * Property 21: GPS Timestamp Preservation
-   * Requirements: 11.2
+   * GPS Timestamp Preservation
    * 
    * For any GPS message, the timestamp from the GPS payload should be used
    * for lastSeen, not the processing time.
    */
-  describe("Property 21: GPS Timestamp Preservation", () => {
+  describe("GPS Timestamp Preservation", () => {
     it("should use GPS payload timestamp for lastSeen, not processing time", async () => {
       await fc.assert(
         fc.asyncProperty(gpsMessageArb, async (gpsMessage) => {
@@ -165,13 +164,12 @@ describe("GPS Processor Property Tests", () => {
   });
 
   /**
-   * Property 22: Stale Timestamp Processing
-   * Requirements: 11.3
+   * Stale Timestamp Processing
    * 
    * For any GPS message with a stale timestamp (>5 minutes old),
    * the update should still be processed (not rejected).
    */
-  describe("Property 22: Stale Timestamp Processing", () => {
+  describe("Stale Timestamp Processing", () => {
     it("should process updates with stale timestamps without rejection", async () => {
       // Generate timestamps that are definitely stale (6-60 minutes old)
       const staleTimestampArb = fc.integer({ min: 6, max: 60 })
@@ -208,14 +206,14 @@ describe("GPS Processor Property Tests", () => {
   });
 
   /**
-   * Property 26: TenantId Preservation on Update
-   * Requirements: 12.6
+   * TenantId Preservation on Update
    * 
-   * For any GPS update, the UpdateCommand should NOT overwrite tenantId.
-   * The update expression should only modify position, heading, speed, ignition, lastSeen, status.
+   * For any GPS update, the UpdateCommand must never overwrite an existing tenantId,
+   * and must assign the configured tenant to a vehicle that has none (VDP report
+   * H1-4071541: untenanted vehicles were visible to every tenant).
    */
-  describe("Property 26: TenantId Preservation on Update", () => {
-    it("should not overwrite tenantId in update expression", async () => {
+  describe("TenantId Preservation on Update", () => {
+    it("should only set tenantId when absent, from configuration", async () => {
       await fc.assert(
         fc.asyncProperty(gpsMessageArb, async (gpsMessage) => {
           ddbMock.reset();
@@ -231,13 +229,14 @@ describe("GPS Processor Property Tests", () => {
 
           const updateInput = updateCalls[0].args[0].input;
           
-          // Verify tenantId is NOT in the update expression
+          // tenantId is only ever written through if_not_exists
           const updateExpression = updateInput.UpdateExpression || "";
-          expect(updateExpression).not.toContain("tenantId");
+          expect(updateExpression).toContain("tenantId = if_not_exists(tenantId, :tenantId)");
+          expect(updateExpression.match(/tenantId =/g)).toHaveLength(1);
           
-          // Verify tenantId is NOT in expression attribute values
+          // The tenant value comes from configuration, never the device payload
           const expressionValues = updateInput.ExpressionAttributeValues || {};
-          expect(expressionValues).not.toHaveProperty(":tenantId");
+          expect(expressionValues[":tenantId"]).toBe("test-tenant");
           
           // Verify only expected fields are being updated
           expect(updateExpression).toContain("#position");
@@ -245,7 +244,6 @@ describe("GPS Processor Property Tests", () => {
           expect(updateExpression).toContain("#speed");
           expect(updateExpression).toContain("#ignition");
           expect(updateExpression).toContain("#lastSeen");
-          expect(updateExpression).toContain("#status");
         }),
         { numRuns: 50 }
       );

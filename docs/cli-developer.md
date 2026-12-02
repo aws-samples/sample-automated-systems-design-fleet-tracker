@@ -99,7 +99,7 @@ npm install -g wscat
 wscat -c "$WS_URL?token=$TOKEN"
 ```
 
-The token is validated on `$connect`. After connecting, you'll receive position updates and job events as they happen.
+The token is validated on `$connect`, and the connection is rejected if the user has no `custom:tenantId`. After connecting, you'll receive position updates and job events for your tenant's vehicles as they happen.
 
 **Message format — vehicle position update:**
 
@@ -194,6 +194,8 @@ To add more vehicles:
 1. Add the new vehicle ID to `FLEET_VEHICLES` in `scripts/lib/config.sh`
 2. Add a matching entry in `src/simulator/vehicle-config.ts`
 3. Run `./scripts/provision-devices.sh` to create their IoT certificates
+
+A new vehicle joins `demo-tenant` on its first GPS report.
 
 ### Manual GPS publish
 
@@ -317,8 +319,8 @@ aws logs tail "/aws/lambda/$GPS_FN" --follow
 | `start-simulator.sh` | Run the simulator |
 | `deploy-dashboard.sh` | Build the React dashboard and upload to S3 + invalidate CloudFront |
 | `update-ip-allowlist.sh` | Update WAF IP allowlist for the current public IP (re-run if your IP changes) |
-| `pre-cleanup.sh` | Detach resources that block CDK stack deletion. Run **before** `cdk destroy --all` |
-| `post-cleanup.sh` | Remove orphaned resources after CDK destroy |
+| `pre-cleanup.sh` | Delete vehicle certificates and geofences and detach resources that block CDK stack deletion. Run **before** `cdk destroy --all` |
+| `post-cleanup.sh` | After CDK destroy: delete what CDK keeps (ingestion tables, Kinesis stream, user pool) and other leftovers, wait for deletions to finish, then list anything still present and exit 1 if so |
 
 All scripts source `scripts/lib/config.sh` for shared configuration (`AWS_REGION`, `FLEET_VEHICLES`, etc.).
 
@@ -335,6 +337,7 @@ All scripts source `scripts/lib/config.sh` for shared configuration (`AWS_REGION
 | `JOB_COMPLETION_TOPIC_ARN` | SNS topic for job completion notifications |
 | `WEBSOCKET_ENDPOINT` | API Gateway Management API endpoint for WebSocket broadcasts |
 | `STALE_THRESHOLD_MINUTES` | Active vehicles counter freshness threshold (default: 5) |
+| `VEHICLE_TENANT_ID` | Tenant the GPS processor assigns to a vehicle on its first report (`demo-tenant`, set in `infra/lib/tenancy.ts`) |
 
 ---
 
@@ -360,6 +363,8 @@ All scripts source `scripts/lib/config.sh` for shared configuration (`AWS_REGION
 - Token expired (1-hour validity) — request a new one
 - Missing `Authorization: Bearer` header
 - WAF blocking your IP — run `./scripts/update-ip-allowlist.sh`
+- `403 Forbidden` with "No tenant assigned to this user": the user has no `custom:tenantId`. Set it with `aws cognito-idp admin-update-user-attributes`, then get a new token. Users cannot set it themselves.
+- `403 Forbidden` on one vehicle or job: it belongs to another tenant, or it has no tenant yet. A vehicle gets its tenant on its first GPS report.
 
 ### Simulator not sending data
 

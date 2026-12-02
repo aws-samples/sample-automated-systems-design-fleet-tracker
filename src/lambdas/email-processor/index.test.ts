@@ -1,6 +1,6 @@
 /**
  * Unit Tests for Email Processor Lambda
- * Task 5.5: Test email processing functionality
+ * Test email processing functionality
  * 
  * Tests:
  * - Email sent to all tenant subscribers

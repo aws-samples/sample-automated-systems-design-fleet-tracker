@@ -14,6 +14,7 @@ import * as secretsmanager from "aws-cdk-lib/aws-secretsmanager";
 import * as events from "aws-cdk-lib/aws-events";
 import * as targets from "aws-cdk-lib/aws-events-targets";
 import { Construct } from "constructs";
+import { DEMO_TENANT_ID } from "./tenancy";
 
 // Resolve paths from this file's location so CDK works regardless of cwd
 const REPO_ROOT = path.resolve(__dirname, "..", "..");
@@ -94,7 +95,7 @@ export class ApiStack extends cdk.Stack {
     const demoUserEmail = "demo@fleet-tracking.local";
     
     // Store demo password in Secrets Manager for secure access
-    // Requirements: 8.7 - Secrets stored securely, not hardcoded
+    // Secrets stored securely, not hardcoded
     const demoUserSecret = new secretsmanager.Secret(this, "DemoUserSecret", {
       secretName: "fleet-tracking/demo-user-password",
       description: "Demo user password for fleet tracking dashboard",
@@ -109,8 +110,8 @@ export class ApiStack extends cdk.Stack {
     });
 
     // Cognito for dashboard auth
-    // Task 14.1: Added custom:tenantId attribute for multi-tenant support
-    // Requirements: 13.1, 13.2 - Custom tenantId attribute in JWT claims
+    // Added custom:tenantId attribute for multi-tenant support
+    // Custom tenantId attribute in JWT claims
     this.userPool = new cognito.UserPool(this, "FleetUserPool", {
       userPoolName: "fleet-dispatch-users",
       selfSignUpEnabled: false,
@@ -143,6 +144,10 @@ export class ApiStack extends cdk.Stack {
         scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.PROFILE, cognito.OAuthScope.EMAIL],
       },
       preventUserExistenceErrors: true,
+      // Signed-in users may update only their email (required attributes must be
+      // writable by the client). custom:tenantId is left out so a user cannot move
+      // themselves into another tenant; only admin APIs can set it.
+      writeAttributes: new cognito.ClientAttributes().withStandardAttributes({ email: true }),
     });
 
     // =========================================================================
@@ -213,7 +218,7 @@ export class ApiStack extends cdk.Stack {
         handler: "index.handler",
         timeout: cdk.Duration.seconds(30),
         code: lambda.Code.fromInline(`
-const { CognitoIdentityProviderClient, AdminCreateUserCommand, AdminSetUserPasswordCommand, AdminGetUserCommand } = require('@aws-sdk/client-cognito-identity-provider');
+const { CognitoIdentityProviderClient, AdminCreateUserCommand, AdminSetUserPasswordCommand, AdminGetUserCommand, AdminUpdateUserAttributesCommand } = require('@aws-sdk/client-cognito-identity-provider');
 const { SecretsManagerClient, GetSecretValueCommand } = require('@aws-sdk/client-secrets-manager');
 
 exports.handler = async (event) => {
@@ -224,6 +229,7 @@ exports.handler = async (event) => {
   const userPoolId = event.ResourceProperties.UserPoolId;
   const email = event.ResourceProperties.Email;
   const secretArn = event.ResourceProperties.SecretArn;
+  const tenantId = event.ResourceProperties.TenantId;
   
   if (event.RequestType === 'Delete') {
     // Don't delete user on stack deletion for demo purposes
@@ -271,6 +277,14 @@ exports.handler = async (event) => {
       Permanent: true,
     }));
     
+    // Assign the tenant with an admin call. The app client cannot write
+    // custom:tenantId, so users cannot change their own tenant.
+    await cognitoClient.send(new AdminUpdateUserAttributesCommand({
+      UserPoolId: userPoolId,
+      Username: email,
+      UserAttributes: [{ Name: 'custom:tenantId', Value: tenantId }],
+    }));
+    
     console.log('Demo user created/updated successfully');
     return { PhysicalResourceId: email };
   } catch (error) {
@@ -285,6 +299,7 @@ exports.handler = async (event) => {
               "cognito-idp:AdminCreateUser",
               "cognito-idp:AdminSetUserPassword",
               "cognito-idp:AdminGetUser",
+              "cognito-idp:AdminUpdateUserAttributes",
             ],
             resources: [this.userPool.userPoolArn],
           }),
@@ -303,6 +318,7 @@ exports.handler = async (event) => {
         UserPoolId: this.userPool.userPoolId,
         Email: demoUserEmail,
         SecretArn: demoUserSecret.secretArn,
+        TenantId: DEMO_TENANT_ID,
       },
     });
 
@@ -333,7 +349,6 @@ exports.handler = async (event) => {
     });
 
     // REST API for vehicle data and geofence management
-    // Requirements: 5.3, 5.9, 8.9
     this.restApi = new apigateway.RestApi(this, "FleetRestApi", {
       restApiName: "fleet-tracking-api",
       description: "Fleet tracking REST API for dispatch dashboard",
@@ -365,7 +380,7 @@ exports.handler = async (event) => {
 
     // =========================================================================
     // WAF WebACL for API Gateway (REGIONAL scope)
-    // Requirements: 8.1, 8.4 - WAF WebACL with IP allowlist restricts API access
+    // WAF WebACL with IP allowlist restricts API access
     // =========================================================================
 
     // Build CIDR addresses for each protocol. Both sets are always created so
@@ -498,7 +513,7 @@ exports.handler = async (event) => {
     });
 
     // Cognito JWT Authorizer for REST API
-    // Requirements: 8.9 - API Gateway endpoints require Cognito JWT authorization
+    // API Gateway endpoints require Cognito JWT authorization
     this.cognitoAuthorizer = new apigateway.CognitoUserPoolsAuthorizer(
       this,
       "CognitoAuthorizer",
@@ -512,7 +527,7 @@ exports.handler = async (event) => {
     const cognitoAuthorizer = this.cognitoAuthorizer;
 
     // Vehicle API Lambda handler
-    // Requirements: 5.3 - REST API serves vehicle list, vehicle detail, job assignments, historical positions
+    // REST API serves vehicle list, vehicle detail, job assignments, historical positions
     const vehicleApiLambda = new lambdaNode.NodejsFunction(this, "VehicleApiLambda", {
       projectRoot: REPO_ROOT,
       entry: lambdaEntry("vehicle-api/index.ts"),
@@ -592,7 +607,7 @@ exports.handler = async (event) => {
     vehicleHistoryResource.addMethod("GET", vehicleApiIntegration, authOptions);
 
     // /vehicles/{id}/eta
-    // Requirements: 3.4, 3.5, 5.7, 5.10 - Calculate ETA to destination address
+    // Calculate ETA to destination address
     const vehicleEtaResource = vehicleByIdResource.addResource("eta");
     vehicleEtaResource.addMethod("GET", vehicleApiIntegration, authOptions);
 
@@ -613,7 +628,6 @@ exports.handler = async (event) => {
 
     // =========================================================================
     // WebSocket API for real-time position updates
-    // Requirements: 5.2, 5.12, 5.13, 8.10
     // =========================================================================
 
     // Create WebSocket API
@@ -634,7 +648,7 @@ exports.handler = async (event) => {
     this.webSocketEndpoint = `https://${this.webSocketApi.ref}.execute-api.${this.region}.amazonaws.com/${webSocketStage.stageName}`;
 
     // WebSocket Connect Lambda
-    // Requirements: 5.13, 8.10 - Validates Cognito token on $connect
+    // Validates Cognito token on $connect
     const wsConnectLambda = new lambdaNode.NodejsFunction(this, "WsConnectLambda", {
       projectRoot: REPO_ROOT,
       entry: lambdaEntry("websocket-connect/index.ts"),
@@ -657,7 +671,7 @@ exports.handler = async (event) => {
     websocketConnectionsTable.grantWriteData(wsConnectLambda);
 
     // WebSocket Disconnect Lambda
-    // Requirements: 5.13 - Removes connection from DynamoDB
+    // Removes connection from DynamoDB
     const wsDisconnectLambda = new lambdaNode.NodejsFunction(this, "WsDisconnectLambda", {
       projectRoot: REPO_ROOT,
       entry: lambdaEntry("websocket-disconnect/index.ts"),
@@ -674,7 +688,7 @@ exports.handler = async (event) => {
     websocketConnectionsTable.grantWriteData(wsDisconnectLambda);
 
     // WebSocket Broadcast Lambda (triggered by DynamoDB Streams)
-    // Requirements: 5.2, 5.12 - Broadcasts vehicle updates to all connected clients
+    // Broadcasts vehicle updates to all connected clients
     const wsBroadcastLambda = new lambdaNode.NodejsFunction(this, "WsBroadcastLambda", {
       projectRoot: REPO_ROOT,
       entry: lambdaEntry("websocket-broadcast/index.ts"),
@@ -702,7 +716,7 @@ exports.handler = async (event) => {
     );
 
     // Wire DynamoDB Streams from vehicle-current-state table to broadcast Lambda
-    // Requirements: 5.2, 5.12 - Real-time position updates
+    // Real-time position updates
     wsBroadcastLambda.addEventSource(
       new lambdaEventSources.DynamoEventSource(vehicleStateTable as dynamodb.Table, {
         startingPosition: lambda.StartingPosition.LATEST,

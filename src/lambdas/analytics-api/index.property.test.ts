@@ -47,11 +47,10 @@ describe("Analytics API Property Tests", () => {
   });
 
   /**
-   * Property 32: Job Completion Count Accuracy
-   * Requirements: 15.1, 15.3
+   * Job Completion Count Accuracy
    * The sum of totalJobs and completedJobs should match the aggregated values
    */
-  describe("Property 32: Job Completion Count Accuracy", () => {
+  describe("Job Completion Count Accuracy", () => {
     it("should accurately sum job counts across multiple days", async () => {
       await fc.assert(
         fc.asyncProperty(
@@ -97,11 +96,10 @@ describe("Analytics API Property Tests", () => {
   });
 
   /**
-   * Property 33: Average Job Duration Calculation
-   * Requirements: 15.2
+   * Average Job Duration Calculation
    * Average duration should be totalDurationMinutes / completedJobs
    */
-  describe("Property 33: Average Job Duration Calculation", () => {
+  describe("Average Job Duration Calculation", () => {
     it("should correctly calculate average duration", async () => {
       await fc.assert(
         fc.asyncProperty(
@@ -168,11 +166,10 @@ describe("Analytics API Property Tests", () => {
   });
 
   /**
-   * Property 34: Vehicle Utilization Calculation
-   * Requirements: 16.1, 16.2, 16.3
+   * Vehicle Utilization Calculation
    * Utilization percent = activeMinutes / (activeMinutes + idleMinutes) * 100
    */
-  describe("Property 34: Vehicle Utilization Calculation", () => {
+  describe("Vehicle Utilization Calculation", () => {
     it("should correctly calculate utilization percentage", async () => {
       await fc.assert(
         fc.asyncProperty(
@@ -255,11 +252,10 @@ describe("Analytics API Property Tests", () => {
   });
 
   /**
-   * Property 35: Route Efficiency Calculation
-   * Requirements: 17.1, 17.2, 17.3
+   * Route Efficiency Calculation
    * Efficiency ratio = actualDistanceKm / plannedDistanceKm
    */
-  describe("Property 35: Route Efficiency Calculation", () => {
+  describe("Route Efficiency Calculation", () => {
     it("should correctly calculate efficiency ratio", async () => {
       await fc.assert(
         fc.asyncProperty(
@@ -300,11 +296,10 @@ describe("Analytics API Property Tests", () => {
   });
 
   /**
-   * Property 36: Route Efficiency Flagging
-   * Requirements: 17.4
+   * Route Efficiency Flagging
    * Routes with efficiency > 125% should be flagged for review
    */
-  describe("Property 36: Route Efficiency Flagging", () => {
+  describe("Route Efficiency Flagging", () => {
     it("should flag routes exceeding 125% efficiency threshold", async () => {
       await fc.assert(
         fc.asyncProperty(

@@ -59,11 +59,10 @@ describe("Analytics Aggregator Property Tests", () => {
   });
 
   /**
-   * Property 37: Analytics Aggregation Idempotence
-   * Requirements: 19.4
+   * Analytics Aggregation Idempotence
    * Re-running aggregation produces same results
    */
-  describe("Property 37: Analytics Aggregation Idempotence", () => {
+  describe("Analytics Aggregation Idempotence", () => {
     it("should produce identical metrics when run multiple times with same data", async () => {
       await fc.assert(
         fc.asyncProperty(
@@ -137,11 +136,10 @@ describe("Analytics Aggregator Property Tests", () => {
   });
 
   /**
-   * Property 38: Analytics Aggregation Completeness
-   * Requirements: 19.2
+   * Analytics Aggregation Completeness
    * All completed jobs are included in aggregation
    */
-  describe("Property 38: Analytics Aggregation Completeness", () => {
+  describe("Analytics Aggregation Completeness", () => {
     it("should include all completed jobs in job count", async () => {
       await fc.assert(
         fc.asyncProperty(

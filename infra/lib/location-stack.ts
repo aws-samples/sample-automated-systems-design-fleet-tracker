@@ -21,8 +21,8 @@ const lambdaEntry = (p: string) => path.join(REPO_ROOT, "src", "lambdas", p);
 // Constant for tracker name - must match IngestionStack
 const FLEET_TRACKER_NAME = "fleet-tracker";
 
-// Task 11.11: Home base positions for demo vehicles (50-meter radius geofences)
-// Requirements: 4.1, 4.2, 4.3 - Create home base geofence at vehicle starting position
+// Home base positions for demo vehicles (50-meter radius geofences)
+// Create home base geofence at vehicle starting position
 const HOME_BASE_POSITIONS: { vehicleId: string; lat: number; lng: number }[] = [
   { vehicleId: "vehicle-001", lat: 37.7749, lng: -122.4194 }, // Union Square, SF
   { vehicleId: "vehicle-002", lat: 37.5585, lng: -122.2711 }, // San Mateo
@@ -242,20 +242,20 @@ export class LocationStack extends cdk.Stack {
     // The tracker must exist before the rule can write to it
     gpsToLocationRule.addResourceDependency(this.tracker);
 
-    // SQS Dead Letter Queue for failed SNS deliveries (Requirement 3.1)
+    // SQS Dead Letter Queue for failed SNS deliveries
     this.jobCompletionDlq = new sqs.Queue(this, "JobCompletionDLQ", {
       queueName: "fleet-job-completion-dlq",
       retentionPeriod: cdk.Duration.days(14),
     });
 
-    // SNS Topic for job completion notifications (Requirement 3.1)
+    // SNS Topic for job completion notifications
     this.jobCompletionTopic = new sns.Topic(this, "JobCompletionTopic", {
       topicName: "fleet-job-completions",
       displayName: "Fleet Job Completion Notifications",
     });
 
     // Lambda: Geofence handler for ENTER events
-    // Requirements: 3.7, 3.8, 3.9 - Auto-arrival detection
+    // Auto-arrival detection
     // Phase 2: 1.1-1.5, 2.2-2.5, 3.1-3.2, 4.4-4.6, 6.1-6.5
     this.geofenceHandler = new lambdaNode.NodejsFunction(this, "GeofenceHandler", {
       projectRoot: REPO_ROOT,
@@ -281,7 +281,7 @@ export class LocationStack extends cdk.Stack {
       connectionsTable.grantReadData(this.geofenceHandler);
     }
 
-    // Grant SNS publish permissions for job completion notifications (Requirement 3.1)
+    // Grant SNS publish permissions for job completion notifications
     this.jobCompletionTopic.grantPublish(this.geofenceHandler);
 
     // Grant Location Service permissions to delete geofences
@@ -294,7 +294,7 @@ export class LocationStack extends cdk.Stack {
       })
     );
 
-    // Grant CloudWatch permissions for custom metrics (Requirement 6.5)
+    // Grant CloudWatch permissions for custom metrics
     this.geofenceHandler.addToRolePolicy(
       new iam.PolicyStatement({
         actions: ["cloudwatch:PutMetricData"],
@@ -318,7 +318,7 @@ export class LocationStack extends cdk.Stack {
     }
 
     // EventBridge rule: Trigger geofence handler on ENTER events
-    // Requirements: 3.8 - Geofence ENTER event triggers job completion via EventBridge
+    // Geofence ENTER event triggers job completion via EventBridge
     // Note: We filter by source and event type; the Lambda validates the geofence collection
     const geofenceEnterRule = new events.Rule(this, "GeofenceEnterRule", {
       ruleName: "fleet-geofence-enter",
@@ -338,8 +338,8 @@ export class LocationStack extends cdk.Stack {
     }));
 
     // =========================================================================
-    // Email Processor Lambda (Task 5.4)
-    // Requirements: 3.3, 3.4, 3.6 - Process SNS notifications and send emails via SES
+    // Email Processor Lambda
+    // Process SNS notifications and send emails via SES
     // =========================================================================
     if (emailSubscriptionsTable) {
       this.emailProcessor = new lambdaNode.NodejsFunction(this, "EmailProcessor", {
@@ -375,16 +375,15 @@ export class LocationStack extends cdk.Stack {
     }
 
     // =========================================================================
-    // Task 11.11: Create home base geofences for demo vehicles
-    // Requirements: 4.1, 4.2, 4.3 - Create 50-meter radius geofence at vehicle starting position
+    // Create home base geofences for demo vehicles
+    // Create 50-meter radius geofence at vehicle starting position
     // Named using pattern "home-{vehicleId}"
     // =========================================================================
     this.createHomeBaseGeofences();
   }
 
   /**
-   * Task 11.11: Create home base geofences for all demo vehicles
-   * Requirements: 4.1, 4.2, 4.3
+   * Create home base geofences for all demo vehicles
    * - Create 50-meter radius geofence at vehicle starting position
    * - Name geofence using pattern "home-{vehicleId}"
    */

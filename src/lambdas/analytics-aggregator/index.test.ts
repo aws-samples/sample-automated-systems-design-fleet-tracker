@@ -1,6 +1,6 @@
 /**
  * Unit Tests for Analytics Aggregator
- * Task 20.8: Unit tests for analytics aggregator
+ * Unit tests for analytics aggregator
  */
 
 import { ScheduledEvent, Context } from "aws-lambda";
@@ -52,7 +52,7 @@ describe("Analytics Aggregator", () => {
     cloudWatchMock.on(PutMetricDataCommand).resolves({});
   });
 
-  describe("Daily aggregation job (Task 20.2)", () => {
+  describe("Daily aggregation job", () => {
     it("should process completed jobs and store metrics", async () => {
       const completedJobs = [
         {
@@ -138,7 +138,7 @@ describe("Analytics Aggregator", () => {
     });
   });
 
-  describe("Idempotent aggregation (Task 20.3)", () => {
+  describe("Idempotent aggregation", () => {
     it("should produce same results when run multiple times", async () => {
       const completedJobs = [
         {
@@ -173,7 +173,7 @@ describe("Analytics Aggregator", () => {
     });
   });
 
-  describe("CloudWatch metrics (Task 20.7)", () => {
+  describe("CloudWatch metrics", () => {
     it("should emit CloudWatch metrics for aggregation job", async () => {
       ddbMock.on(ScanCommand)
         .resolvesOnce({ Items: [{ jobId: "j1", tenantId: "t1", status: "completed", createdAt: "2024-01-01T08:00:00Z", completedAt: "2024-01-01T09:00:00Z" }] })

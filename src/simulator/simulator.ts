@@ -46,7 +46,7 @@ export interface SimulatorOptions {
   publishIntervalMs: number;
   region?: string;
   routeCalculator?: string;
-  enableDeviceShadow?: boolean; // Task 11.6: Enable Device Shadow updates
+  enableDeviceShadow?: boolean; // Enable Device Shadow updates
 }
 
 export interface GpsMessage {
@@ -72,8 +72,8 @@ export interface GpsMessage {
   status?: string; // Include status in GPS message for dashboard
 }
 
-// Task 11.4: Device Shadow state structure
-// Requirements: 9.2 - Include vehicleId, position, speed, heading, ignition, status, timestamp
+// Device Shadow state structure
+// Include vehicleId, position, speed, heading, ignition, status, timestamp
 interface DeviceShadowState {
   state: {
     reported: {
@@ -402,8 +402,8 @@ export class VehicleSimulator {
       this.client.publish(locationTopic, payload, { qos: 1 });
     }
 
-    // Task 11.6: Update Device Shadow when publishing GPS data
-    // Requirements: 9.3 - Update Device Shadow with reported state
+    // Update Device Shadow when publishing GPS data
+    // Update Device Shadow with reported state
     if (this.options.enableDeviceShadow !== false) {
       this.updateDeviceShadow(lat, lng, actualSpeed, roundedHeading, timestamp);
     }
@@ -417,8 +417,8 @@ export class VehicleSimulator {
   }
 
   /**
-   * Task 11.6: Update Device Shadow with current vehicle state
-   * Requirements: 9.2, 9.3 - Update Device Shadow when publishing GPS data
+   * Update Device Shadow with current vehicle state
+   * Update Device Shadow when publishing GPS data
    */
   private updateDeviceShadow(lat: number, lng: number, speed: number, heading: number, timestamp: string): void {
     if (!this.client) return;

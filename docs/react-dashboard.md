@@ -2,7 +2,7 @@
 
 The React Dashboard is a demonstration interface for testing and validating the Fleet Tracking Platform. It provides live vehicle positions, job dispatch, and basic analytics
 
-> **Note**: This dashboard is intended for demo and testing. For production use, integrate the platform's REST and WebSocket APIs with your existing dispatch system. See the [CLI & Developer Guide](./cli-developer.md) for API details.
+> **Note**: This dashboard is intended for demo and testing. For production use, harden the platform's REST and WebSocket APIs (including multi-tenant onboarding; see the note at the top of the [README](../README.md)) before integrating them with your existing dispatch system. See the [CLI & Developer Guide](./cli-developer.md) for API details.
 
 ---
 
@@ -216,6 +216,7 @@ Invalidation takes 5–15 minutes to complete in the background, but the dashboa
 - **Token expired**: Sign out and sign in again (1-hour validity)
 - **Invalid credentials**: Pull the password again from Secrets Manager
 - **MFA prompt unexpected**: The demo user pool has MFA set to `OPTIONAL` — first login may prompt you to skip or set up MFA
+- **No vehicles, or 403 errors, after redeploying an older deployment**: sign out and sign in again so your token carries `custom:tenantId`. Vehicles appear once they send their next GPS report, which assigns them to the demo tenant.
 
 ### Real-time updates stop arriving
 
