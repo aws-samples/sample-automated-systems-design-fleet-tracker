@@ -183,6 +183,7 @@ describe("Vehicle API Property Tests", () => {
             // Mock vehicle exists but is not available
             ddbMock.on(GetCommand).resolves({
               Item: {
+                tenantId: "tenant-abc",
                 vehicleId: `vehicle-${vehicleId}`,
                 status,
                 position: { lat: 47.6062, lng: -122.3321 },
@@ -210,6 +211,7 @@ describe("Vehicle API Property Tests", () => {
     it("should accept job assignment for available vehicles", async () => {
       ddbMock.on(GetCommand).resolves({
         Item: {
+          tenantId: "tenant-abc",
           vehicleId: "vehicle-001",
           status: "available",
           position: { lat: 47.6062, lng: -122.3321 },
@@ -278,6 +280,7 @@ describe("Vehicle API Property Tests", () => {
 
           ddbMock.on(GetCommand).resolves({
             Item: {
+              tenantId: "tenant-abc",
               vehicleId: "vehicle-001",
               status: "available",
               position: { lat: 47.6062, lng: -122.3321 },
@@ -324,6 +327,7 @@ describe("Vehicle API Property Tests", () => {
 
           ddbMock.on(GetCommand).resolves({
             Item: {
+              tenantId: "tenant-abc",
               vehicleId: "vehicle-001",
               status: "available",
               position: { lat: 47.6062, lng: -122.3321 },
@@ -362,6 +366,7 @@ describe("Vehicle API Property Tests", () => {
 
           ddbMock.on(GetCommand).resolves({
             Item: {
+              tenantId: "tenant-abc",
               vehicleId: "vehicle-001",
               status: "available",
               position: { lat: 47.6062, lng: -122.3321 },
@@ -416,6 +421,7 @@ describe("Vehicle API Property Tests", () => {
 
           ddbMock.on(GetCommand).resolves({
             Item: {
+              tenantId: "tenant-abc",
               vehicleId: "vehicle-001",
               status: "available",
               position: { lat: 47.6062, lng: -122.3321 },
@@ -476,6 +482,7 @@ describe("Vehicle API Property Tests", () => {
 
       ddbMock.on(GetCommand).resolves({
         Item: {
+          tenantId: "tenant-abc",
           vehicleId: "vehicle-001",
           status: "available",
           position: { lat: 47.6062, lng: -122.3321 },
@@ -527,6 +534,7 @@ describe("Vehicle API Property Tests", () => {
 
         ddbMock.on(GetCommand).resolves({
           Item: {
+            tenantId: "tenant-abc",
             vehicleId: `vehicle-00${i}`,
             status: "available",
             position: { lat: 47.6062, lng: -122.3321 },

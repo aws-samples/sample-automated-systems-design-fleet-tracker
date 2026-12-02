@@ -5,6 +5,7 @@ import { DynamoDBDocumentClient, UpdateCommand, PutCommand } from "@aws-sdk/lib-
 // Set environment variables BEFORE importing handler
 process.env.VEHICLE_STATE_TABLE = "vehicle-current-state";
 process.env.GPS_HISTORY_TABLE = "gps-history";
+process.env.VEHICLE_TENANT_ID = "test-tenant";
 
 // Import handler AFTER setting environment variables
 import { handler } from "./index";
@@ -59,7 +60,7 @@ describe("GPS Processor Lambda", () => {
         Records: [createKinesisRecord(sampleGpsMessage)],
       };
 
-      await expect(handler(event)).resolves.toBeUndefined();
+      await expect(handler(event)).resolves.toEqual({ batchItemFailures: [] });
 
       // Verify UpdateCommand was called for vehicle state
       const updateCalls = ddbMock.commandCalls(UpdateCommand);
@@ -85,14 +86,14 @@ describe("GPS Processor Lambda", () => {
         Records: messages.map(createKinesisRecord),
       };
 
-      await expect(handler(event)).resolves.toBeUndefined();
+      await expect(handler(event)).resolves.toEqual({ batchItemFailures: [] });
 
       // Should have 3 update calls and 3 put calls
       expect(ddbMock.commandCalls(UpdateCommand)).toHaveLength(3);
       expect(ddbMock.commandCalls(PutCommand)).toHaveLength(3);
     });
 
-    it("should throw error when any record fails", async () => {
+    it("should report the failed record for retry", async () => {
       ddbMock.on(UpdateCommand).rejectsOnce(new Error("DynamoDB error")).resolves({});
       ddbMock.on(PutCommand).resolves({});
 
@@ -103,7 +104,9 @@ describe("GPS Processor Lambda", () => {
         ],
       };
 
-      await expect(handler(event)).rejects.toThrow("Failed to process 1 of 2 records");
+      await expect(handler(event)).resolves.toEqual({
+        batchItemFailures: [{ itemIdentifier: "12345" }],
+      });
     });
   });
 
@@ -173,7 +176,7 @@ describe("GPS Processor Lambda", () => {
       };
 
       // Should not throw - should retry without status update
-      await expect(handler(event)).resolves.toBeUndefined();
+      await expect(handler(event)).resolves.toEqual({ batchItemFailures: [] });
 
       // Should have called UpdateCommand twice (initial + retry)
       expect(ddbMock.commandCalls(UpdateCommand)).toHaveLength(2);
@@ -245,7 +248,7 @@ describe("GPS Processor Lambda", () => {
       };
 
       // Should NOT throw for stale timestamps
-      await expect(handler(event)).resolves.toBeUndefined();
+      await expect(handler(event)).resolves.toEqual({ batchItemFailures: [] });
 
       // DynamoDB should still be updated
       expect(ddbMock.commandCalls(UpdateCommand)).toHaveLength(1);
@@ -268,22 +271,36 @@ describe("GPS Processor Lambda", () => {
     });
   });
 
-  describe("tenantId preservation (Task 9.5)", () => {
-    it("should not overwrite tenantId in update expression", async () => {
+  describe("tenantId assignment (VDP report H1-4071541)", () => {
+    it("should set tenantId only when the record has none, from configuration", async () => {
       ddbMock.on(UpdateCommand).resolves({});
       ddbMock.on(PutCommand).resolves({});
 
+      // A tenantId in the device payload must be ignored.
       const event: KinesisStreamEvent = {
-        Records: [createKinesisRecord(sampleGpsMessage)],
+        Records: [createKinesisRecord({ ...sampleGpsMessage, tenantId: "attacker-tenant" })],
       };
 
       await handler(event);
 
-      const updateCall = ddbMock.commandCalls(UpdateCommand)[0];
-      const updateExpression = updateCall.args[0].input.UpdateExpression || "";
-      
-      // tenantId should NOT be in the update expression
-      expect(updateExpression).not.toContain("tenantId");
+      const input = ddbMock.commandCalls(UpdateCommand)[0].args[0].input;
+      expect(input.UpdateExpression).toContain("tenantId = if_not_exists(tenantId, :tenantId)");
+      expect(input.ExpressionAttributeValues?.[":tenantId"]).toBe("test-tenant");
+    });
+
+    it("should keep tenant assignment when an explicit status is set", async () => {
+      ddbMock.on(UpdateCommand).resolves({});
+      ddbMock.on(PutCommand).resolves({});
+
+      const event: KinesisStreamEvent = {
+        Records: [createKinesisRecord({ ...sampleGpsMessage, status: "available" })],
+      };
+
+      await handler(event);
+
+      const input = ddbMock.commandCalls(UpdateCommand)[0].args[0].input;
+      expect(input.UpdateExpression).toContain("tenantId = if_not_exists(tenantId, :tenantId)");
+      expect(input.UpdateExpression).toMatch(/REMOVE assignedJobId$/);
     });
   });
 });

@@ -44,6 +44,29 @@ describe("Analytics API", () => {
     ddbMock.reset();
   });
 
+  describe("tenant scoping (VDP report H1-4071541)", () => {
+    it("should return 403 without reading data when the caller has no tenant claim", async () => {
+      const event = createEvent("/analytics/jobs");
+      (event.requestContext as any).authorizer = { claims: {} };
+
+      const result = await handler(event, {} as any, () => {});
+
+      expect(result!.statusCode).toBe(403);
+      expect(ddbMock.calls()).toHaveLength(0);
+    });
+
+    it("should filter the dispatch scan by the caller's tenant", async () => {
+      ddbMock.on(QueryCommand).resolves({ Items: [] });
+      ddbMock.on(ScanCommand).resolves({ Items: [] });
+
+      await handler(createEvent("/analytics/jobs"), {} as any, () => {});
+
+      const scan = ddbMock.commandCalls(ScanCommand)[0].args[0].input;
+      expect(scan.FilterExpression).toBe("tenantId = :tenantId");
+      expect(scan.ExpressionAttributeValues).toEqual({ ":tenantId": "tenant-123" });
+    });
+  });
+
   describe("GET /analytics/jobs (Task 17.2)", () => {
     it("should return job metrics aggregated from analytics table", async () => {
       ddbMock.on(QueryCommand).resolves({

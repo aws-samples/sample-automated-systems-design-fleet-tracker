@@ -2,6 +2,7 @@ import * as cdk from "aws-cdk-lib";
 import * as iot from "aws-cdk-lib/aws-iot";
 import * as cr from "aws-cdk-lib/custom-resources";
 import { Construct } from "constructs";
+import { DEMO_TENANT_ID } from "./tenancy";
 
 // Demo vehicle configuration
 interface VehicleConfig {
@@ -188,7 +189,7 @@ export class IoTStack extends cdk.Stack {
         attributePayload: {
           attributes: {
             vehicleId: vehicle.vehicleId,
-            tenantId: "demo-tenant",
+            tenantId: DEMO_TENANT_ID,
             status: "available",
           },
         },

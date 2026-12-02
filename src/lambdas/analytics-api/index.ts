@@ -30,8 +30,10 @@ function response(statusCode: number, body: unknown): APIGatewayProxyResult {
   };
 }
 
-function extractTenantId(event: Parameters<APIGatewayProxyHandler>[0]): string {
-  return event.requestContext?.authorizer?.claims?.["custom:tenantId"] || "default";
+function extractTenantId(event: Parameters<APIGatewayProxyHandler>[0]): string | null {
+  // No fallback tenant: a caller without a tenant is denied.
+  const tenantId = event.requestContext?.authorizer?.claims?.["custom:tenantId"];
+  return typeof tenantId === "string" && tenantId.length > 0 ? tenantId : null;
 }
 
 /**
@@ -56,6 +58,9 @@ export const handler: APIGatewayProxyHandler = async (event): Promise<APIGateway
 
   try {
     const tenantId = extractTenantId(event);
+    if (!tenantId) {
+      return response(403, { error: "Forbidden", message: "No tenant assigned to this user" });
+    }
     const { path, queryStringParameters } = event;
     const startDate = queryStringParameters?.startDate;
     const endDate = queryStringParameters?.endDate;
@@ -122,10 +127,12 @@ async function getJobMetrics(
   }
 
   // Always query dispatch table for real-time job counts
-  // For demo, don't filter by tenantId to show all jobs
+  // Scan and filter for the demo; production would query a tenantId GSI.
   const dispatchResult = await docClient.send(
     new ScanCommand({
       TableName: DISPATCH_TABLE,
+      FilterExpression: "tenantId = :tenantId",
+      ExpressionAttributeValues: { ":tenantId": tenantId },
     })
   );
 

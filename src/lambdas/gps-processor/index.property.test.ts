@@ -20,6 +20,7 @@ import { KinesisStreamEvent, KinesisStreamRecord } from "aws-lambda";
 // Set environment variables BEFORE importing handler
 process.env.VEHICLE_STATE_TABLE = "vehicle-current-state";
 process.env.GPS_HISTORY_TABLE = "gps-history";
+process.env.VEHICLE_TENANT_ID = "test-tenant";
 
 // Import handler AFTER setting environment variables
 import { handler } from "./index";
@@ -211,11 +212,12 @@ describe("GPS Processor Property Tests", () => {
    * Property 26: TenantId Preservation on Update
    * Requirements: 12.6
    * 
-   * For any GPS update, the UpdateCommand should NOT overwrite tenantId.
-   * The update expression should only modify position, heading, speed, ignition, lastSeen, status.
+   * For any GPS update, the UpdateCommand must never overwrite an existing tenantId,
+   * and must assign the configured tenant to a vehicle that has none (VDP report
+   * H1-4071541: untenanted vehicles were visible to every tenant).
    */
   describe("Property 26: TenantId Preservation on Update", () => {
-    it("should not overwrite tenantId in update expression", async () => {
+    it("should only set tenantId when absent, from configuration", async () => {
       await fc.assert(
         fc.asyncProperty(gpsMessageArb, async (gpsMessage) => {
           ddbMock.reset();
@@ -231,13 +233,14 @@ describe("GPS Processor Property Tests", () => {
 
           const updateInput = updateCalls[0].args[0].input;
           
-          // Verify tenantId is NOT in the update expression
+          // tenantId is only ever written through if_not_exists
           const updateExpression = updateInput.UpdateExpression || "";
-          expect(updateExpression).not.toContain("tenantId");
+          expect(updateExpression).toContain("tenantId = if_not_exists(tenantId, :tenantId)");
+          expect(updateExpression.match(/tenantId =/g)).toHaveLength(1);
           
-          // Verify tenantId is NOT in expression attribute values
+          // The tenant value comes from configuration, never the device payload
           const expressionValues = updateInput.ExpressionAttributeValues || {};
-          expect(expressionValues).not.toHaveProperty(":tenantId");
+          expect(expressionValues[":tenantId"]).toBe("test-tenant");
           
           // Verify only expected fields are being updated
           expect(updateExpression).toContain("#position");
@@ -245,7 +248,6 @@ describe("GPS Processor Property Tests", () => {
           expect(updateExpression).toContain("#speed");
           expect(updateExpression).toContain("#ignition");
           expect(updateExpression).toContain("#lastSeen");
-          expect(updateExpression).toContain("#status");
         }),
         { numRuns: 50 }
       );

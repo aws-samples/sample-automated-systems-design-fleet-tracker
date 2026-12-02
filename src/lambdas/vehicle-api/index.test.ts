@@ -32,6 +32,9 @@ import { handler } from "./index";
 const ddbMock = mockClient(DynamoDBDocumentClient);
 const locationMock = mockClient(LocationClient);
 
+// Tenant of the signed-in test user and of the sample records
+const TEST_TENANT = "tenant-123";
+
 // Helper to create API Gateway event
 function createEvent(
   httpMethod: string,
@@ -52,7 +55,7 @@ function createEvent(
     multiValueHeaders: {},
     isBase64Encoded: false,
     stageVariables: null,
-    requestContext: {} as any,
+    requestContext: { authorizer: { claims: { "custom:tenantId": TEST_TENANT } } } as any,
     resource: "",
     multiValueQueryStringParameters: null,
   };
@@ -61,6 +64,7 @@ function createEvent(
 // Sample data
 const sampleVehicle = {
   vehicleId: "vehicle-001",
+  tenantId: TEST_TENANT,
   position: { lat: 37.7749, lng: -122.4194 },
   heading: 180,
   speed: 35,
@@ -72,6 +76,7 @@ const sampleVehicle = {
 const sampleJob = {
   jobId: "job-123",
   vehicleId: "vehicle-001",
+  tenantId: TEST_TENANT,
   address: "123 Main St, San Francisco, CA",
   coordinates: { lat: 37.7849, lng: -122.4094 },
   status: "en-route",

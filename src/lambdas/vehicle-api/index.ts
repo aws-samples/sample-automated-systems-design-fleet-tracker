@@ -87,6 +87,9 @@ export const handler = async (
     
     // Task 13.4: Extract tenantId for all requests (Requirements 12.3, 12.4)
     const tenantId = extractTenantId(event);
+    if (!tenantId) {
+      return response(403, { error: "Forbidden", message: "No tenant assigned to this user" });
+    }
 
     // Route: GET /vehicles
     if (httpMethod === "GET" && path === "/vehicles") {
@@ -186,7 +189,7 @@ async function listVehicles(tenantId: string): Promise<APIGatewayProxyResult> {
   const result = await docClient.send(
     new ScanCommand({
       TableName: VEHICLE_STATE_TABLE,
-      FilterExpression: "tenantId = :tenantId OR attribute_not_exists(tenantId)",
+      FilterExpression: "tenantId = :tenantId",
       ExpressionAttributeValues: {
         ":tenantId": tenantId,
       },
@@ -224,7 +227,7 @@ async function getVehicle(vehicleId: string, tenantId: string): Promise<APIGatew
 
   // Task 13.4: Verify tenant access (Requirement 12.5)
   // Return 403 Forbidden for cross-tenant access attempts
-  if (vehicle.tenantId && vehicle.tenantId !== tenantId) {
+  if (!vehicle.tenantId || vehicle.tenantId !== tenantId) {
     return response(403, {
       error: "Forbidden",
       message: "Access denied to this vehicle",
@@ -279,7 +282,7 @@ async function getVehicleHistory(
   const vehicle = vehicleResult.Item as VehicleState;
 
   // Task 13.4: Verify tenant access (Requirement 12.5)
-  if (vehicle.tenantId && vehicle.tenantId !== tenantId) {
+  if (!vehicle.tenantId || vehicle.tenantId !== tenantId) {
     return response(403, {
       error: "Forbidden",
       message: "Access denied to this vehicle",
@@ -343,7 +346,7 @@ async function calculateEta(
   const vehicle = vehicleResult.Item as VehicleState;
 
   // Task 13.4: Verify tenant access (Requirement 12.5)
-  if (vehicle.tenantId && vehicle.tenantId !== tenantId) {
+  if (!vehicle.tenantId || vehicle.tenantId !== tenantId) {
     return response(403, {
       error: "Forbidden",
       message: "Access denied to this vehicle",
@@ -451,7 +454,7 @@ async function createJob(request: CreateJobRequest, tenantId: string): Promise<A
   const vehicle = vehicleResult.Item as VehicleState;
 
   // Task 13.4: Verify tenant access to vehicle (Requirement 12.5)
-  if (vehicle.tenantId && vehicle.tenantId !== tenantId) {
+  if (!vehicle.tenantId || vehicle.tenantId !== tenantId) {
     return response(403, {
       error: "Forbidden",
       message: "Access denied to this vehicle",
@@ -636,16 +639,16 @@ async function createJob(request: CreateJobRequest, tenantId: string): Promise<A
  * Task 13.4: Filter by tenantId (Requirements 12.3)
  */
 async function listJobs(
-  status?: JobStatus,
-  vehicleId?: string,
-  tenantId?: string
+  status: JobStatus | undefined,
+  vehicleId: string | undefined,
+  tenantId: string
 ): Promise<APIGatewayProxyResult> {
   // For demo simplicity, we scan the table
   // In production, use GSIs for efficient queries by status/vehicleId/tenantId
   const result = await docClient.send(
     new ScanCommand({
       TableName: DISPATCH_TABLE,
-      FilterExpression: "tenantId = :tenantId OR attribute_not_exists(tenantId)",
+      FilterExpression: "tenantId = :tenantId",
       ExpressionAttributeValues: {
         ":tenantId": tenantId,
       },
@@ -713,7 +716,7 @@ async function updateJob(
   const job = jobResult.Items[0] as DispatchAssignment;
 
   // Task 13.4: Verify tenant access (Requirement 12.5)
-  if (job.tenantId && job.tenantId !== tenantId) {
+  if (!job.tenantId || job.tenantId !== tenantId) {
     return response(403, {
       error: "Forbidden",
       message: "Access denied to this job",
@@ -787,14 +790,11 @@ async function updateJob(
  * Extract tenantId from JWT claims or default
  * Requirements: 13.3 - Extract tenantId from JWT token
  */
-function extractTenantId(event: APIGatewayProxyEvent): string {
-  // Try to get tenantId from Cognito authorizer claims
+function extractTenantId(event: APIGatewayProxyEvent): string | null {
+  // Cognito authorizer claims. No fallback tenant: a caller without a tenant is denied.
   const claims = event.requestContext.authorizer?.claims;
-  if (claims && claims["custom:tenantId"]) {
-    return claims["custom:tenantId"] as string;
-  }
-  // Fallback to default tenant for demo
-  return "default";
+  const tenantId = claims?.["custom:tenantId"];
+  return typeof tenantId === "string" && tenantId.length > 0 ? tenantId : null;
 }
 
 /**

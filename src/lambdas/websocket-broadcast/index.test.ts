@@ -100,25 +100,42 @@ describe("WebSocket Broadcast Lambda", () => {
       expect(connectionIds).not.toContain("conn-3");
     });
 
-    it("should broadcast to default tenant connections when vehicle has no tenantId", async () => {
+    it("should not broadcast a vehicle that has no tenantId to anyone", async () => {
+      // Regression for VDP report H1-4071541: untenanted vehicles are not shared.
       const connections = [
         { connectionId: "conn-1", tenantId: "default" },
         { connectionId: "conn-2", tenantId: "tenant-a" },
+        { connectionId: "conn-3" },
       ];
       ddbMock.on(ScanCommand).resolves({ Items: connections });
       apiGwMock.on(PostToConnectionCommand).resolves({});
 
-      // Vehicle update without tenantId (defaults to "default")
       const event = createStreamEvent([
         { vehicleId: "vehicle-001", position: { lat: 37.77, lng: -122.41 }, status: "available" },
       ]);
 
       await handler(event, {} as any, () => {});
 
-      // Verify only default tenant connection received the update
+      expect(apiGwMock.commandCalls(PostToConnectionCommand)).toHaveLength(0);
+    });
+
+    it("should not send a tenant's vehicle to default or untenanted connections", async () => {
+      const connections = [
+        { connectionId: "conn-1", tenantId: "default" },
+        { connectionId: "conn-2", tenantId: "tenant-a" },
+        { connectionId: "conn-3" },
+      ];
+      ddbMock.on(ScanCommand).resolves({ Items: connections });
+      apiGwMock.on(PostToConnectionCommand).resolves({});
+
+      const event = createStreamEvent([
+        { vehicleId: "vehicle-001", tenantId: "tenant-a", position: { lat: 37.77, lng: -122.41 }, status: "available" },
+      ]);
+
+      await handler(event, {} as any, () => {});
+
       const postCalls = apiGwMock.commandCalls(PostToConnectionCommand);
-      expect(postCalls.length).toBe(1);
-      expect(postCalls[0].args[0].input.ConnectionId).toBe("conn-1");
+      expect(postCalls.map((c) => c.args[0].input.ConnectionId)).toEqual(["conn-2"]);
     });
 
     it("should handle multiple tenants in single stream batch", async () => {

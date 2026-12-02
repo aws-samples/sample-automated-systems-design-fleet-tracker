@@ -2,7 +2,7 @@
 
 A real-time GPS fleet tracking backend built on AWS serverless services, designed for small to medium fleets (20–200 vehicles). This repository contains infrastructure-as-code, Lambda handlers, vehicle simulator, and demo dashboard to quickly visualize the components for a proof of concept.
 
-> **Important:** This is sample code for learning and proof-of-concept work, not a production fleet tracking solution. The demo dashboard and map are a minimal visualization of the backend components. The multi-tenant code (the `tenantId` checks in the vehicle, job and analytics APIs and the `custom:tenantId` Cognito attribute) is illustrative and is not a tenant isolation control: vehicles without a `tenantId` are visible to every signed-in user, requests without a tenant claim fall back to a `default` tenant, and users can change their own `custom:tenantId`. Do not rely on it to separate customers' data. If you build on this sample, deny access when `tenantId` is missing, assign `tenantId` when a vehicle is registered, and make `custom:tenantId` writable only by administrators.
+> **Important:** This is sample code for learning and proof-of-concept work, not a production fleet tracking solution. The demo dashboard and map are a minimal visualization of the backend components. The multi-tenant code shows the pattern for tenant isolation but is not a complete multi-tenant solution. The REST and WebSocket APIs deny any request whose user has no `custom:tenantId` and any record without a matching `tenantId`, and users cannot change their own `custom:tenantId`. The sample still has a single demo tenant (`demo-tenant`, set in `infra/lib/tenancy.ts`): every vehicle joins it the first time it reports, and there is no vehicle onboarding flow, no per-tenant IoT, Location Service or encryption-key separation, and list queries scan and filter instead of using tenant-keyed indexes. Before you use it to separate customers' data, add a registration step that assigns each vehicle and user to its own tenant, query by tenant key, and review isolation in every service the data passes through.
 
 ---
 
@@ -83,7 +83,7 @@ The `cdk deploy --all` command deploys seven stacks:
 |-------|-----------------|
 | **FleetIoTStack** | IoT Core thing group, device policy, one thing per vehicle, fleet indexing |
 | **FleetIngestionStack** | Kinesis Data Stream, `fleet_gps_to_kinesis` IoT rule, DynamoDB tables (vehicle state, GPS history, dispatch, WebSocket connections), GPS Processor and active-vehicles-counter Lambdas, two SQS dead letter queues |
-| **FleetPhase2TablesStack** | Tenant-tagged tables (illustrative), analytics aggregation, GSIs on core tables |
+| **FleetPhase2TablesStack** | Tenant tables (single demo tenant), analytics aggregation, GSIs on core tables |
 | **FleetLocationStack** | Amazon Location Service tracker, geofence collection, map, place index, route calculator, `fleet_gps_to_location` IoT rule, geofence handler and email processor Lambdas |
 | **FleetMonitoringStack** | CloudWatch dashboard, alarms, SNS alerting topic |
 | **FleetApiStack** | REST API, WebSocket API, Cognito user pool, vehicle/tenant/analytics Lambdas |

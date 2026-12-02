@@ -46,6 +46,10 @@ const ddb = DynamoDBDocumentClient.from(ddbClient, {
 // Environment variables
 const VEHICLE_STATE_TABLE = process.env.VEHICLE_STATE_TABLE!;
 const GPS_HISTORY_TABLE = process.env.GPS_HISTORY_TABLE!;
+// Tenant assigned to a vehicle the first time it reports. Set by the ingestion stack
+// from infra/lib/tenancy.ts. The value never comes from the device payload, so a
+// device cannot choose its tenant.
+const VEHICLE_TENANT_ID = process.env.VEHICLE_TENANT_ID;
 
 // TTL duration: 24 hours in seconds
 const TTL_DURATION_SECONDS = 24 * 60 * 60;
@@ -80,10 +84,17 @@ function calculateTtl(gpsTimestamp: string): number {
  *   and preserve existing status/assignedJobId set by the vehicle-api
  * - This prevents the GPS processor from overwriting job-related statuses (en-route, returning, on-site)
  *
- * Requirement 12.6: Preserves existing tenantId when updating Vehicle_State records
- * The UpdateCommand only updates specified fields, leaving tenantId unchanged
+ * Requirement 12.6: Preserves existing tenantId when updating Vehicle_State records.
+ * The update also sets tenantId with if_not_exists, so a vehicle's first report
+ * registers it under VEHICLE_TENANT_ID and later reports never change it. The vehicle
+ * API denies access to records without a tenantId.
  */
 async function upsertVehicleState(gpsMessage: GpsMessage & { status?: string }): Promise<void> {
+  if (!VEHICLE_TENANT_ID) {
+    // Fail closed: without a tenant the record would be unreachable through the API.
+    throw new Error("VEHICLE_TENANT_ID is not configured");
+  }
+
   // If GPS message includes explicit status (e.g., from simulator), update status
   const hasExplicitStatus = 'status' in gpsMessage && gpsMessage.status !== undefined;
 
@@ -101,12 +112,14 @@ async function upsertVehicleState(gpsMessage: GpsMessage & { status?: string }):
     ":speed": gpsMessage.speed,
     ":ignition": gpsMessage.ignition,
     ":lastSeen": gpsMessage.timestamp,
+    ":tenantId": VEHICLE_TENANT_ID,
   };
+  const setTenant = "tenantId = if_not_exists(tenantId, :tenantId)";
 
   if (hasExplicitStatus) {
     // Simulator or explicit status override - set status directly
     const status = gpsMessage.status as VehicleStatus;
-    updateExpression = `SET #position = :position, #heading = :heading, #speed = :speed, #ignition = :ignition, #lastSeen = :lastSeen, #status = :status`;
+    updateExpression = `SET #position = :position, #heading = :heading, #speed = :speed, #ignition = :ignition, #lastSeen = :lastSeen, #status = :status, ${setTenant}`;
     expressionAttributeNames["#status"] = "status";
     expressionAttributeValues[":status"] = status;
 
@@ -117,7 +130,7 @@ async function upsertVehicleState(gpsMessage: GpsMessage & { status?: string }):
   } else {
     // No explicit status - only update telemetry fields
     // Preserve existing status and assignedJobId set by vehicle-api
-    updateExpression = `SET #position = :position, #heading = :heading, #speed = :speed, #ignition = :ignition, #lastSeen = :lastSeen`;
+    updateExpression = `SET #position = :position, #heading = :heading, #speed = :speed, #ignition = :ignition, #lastSeen = :lastSeen, ${setTenant}`;
   }
 
   await ddb.send(

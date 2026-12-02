@@ -12,6 +12,7 @@ import * as iot from "aws-cdk-lib/aws-iot";
 import * as iam from "aws-cdk-lib/aws-iam";
 import * as s3 from "aws-cdk-lib/aws-s3";
 import { Construct } from "constructs";
+import { DEMO_TENANT_ID } from "./tenancy";
 
 // Resolve paths from this file's location so CDK works regardless of cwd
 const REPO_ROOT = path.resolve(__dirname, "..", "..");
@@ -155,6 +156,8 @@ export class IngestionStack extends cdk.Stack {
       environment: {
         VEHICLE_STATE_TABLE: this.vehicleStateTable.tableName,
         GPS_HISTORY_TABLE: this.gpsHistoryTable.tableName,
+        // Tenant assigned to a vehicle the first time it reports (see lib/tenancy.ts).
+        VEHICLE_TENANT_ID: DEMO_TENANT_ID,
       },
     });
 

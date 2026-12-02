@@ -125,6 +125,7 @@ describe("Multi-Tenant Data Isolation Property Tests", () => {
           ddbMock.on(GetCommand).resolves({
             Item: {
               vehicleId,
+              tenantId,
               status: "available",
               position: { lat: 37.7749, lng: -122.4194 },
             },
@@ -317,6 +318,82 @@ describe("Multi-Tenant Data Isolation Property Tests", () => {
         ),
         { numRuns: 20 }
       );
+    });
+  });
+
+  /**
+   * Regression for VDP report H1-4071541: records without a tenantId, and callers
+   * without a tenant claim, must be denied rather than treated as shared.
+   */
+  describe("Untenanted records and callers are denied", () => {
+    const untenantedVehicle = (vehicleId: string) => ({
+      vehicleId,
+      status: "available",
+      position: { lat: 37.7749, lng: -122.4194 },
+    });
+
+    it("should deny reading a vehicle that has no tenantId", async () => {
+      await fc.assert(
+        fc.asyncProperty(tenantIdArb, vehicleIdArb, async (tenantId, vehicleId) => {
+          ddbMock.reset();
+          ddbMock.on(GetCommand).resolves({ Item: untenantedVehicle(vehicleId) });
+
+          for (const path of [`/vehicles/${vehicleId}`, `/vehicles/${vehicleId}/history`]) {
+            const result = await handler(
+              createEvent("GET", path, { pathParameters: { id: vehicleId }, tenantId })
+            );
+            expect(result.statusCode).toBe(403);
+          }
+        }),
+        { numRuns: 20 }
+      );
+    });
+
+    it("should deny creating a job on a vehicle that has no tenantId", async () => {
+      await fc.assert(
+        fc.asyncProperty(tenantIdArb, vehicleIdArb, async (tenantId, vehicleId) => {
+          ddbMock.reset();
+          ddbMock.on(GetCommand).resolves({ Item: untenantedVehicle(vehicleId) });
+
+          const result = await handler(
+            createEvent("POST", "/jobs", { body: { address: "123 Main St", vehicleId }, tenantId })
+          );
+          expect(result.statusCode).toBe(403);
+          expect(ddbMock.commandCalls(PutCommand)).toHaveLength(0);
+        }),
+        { numRuns: 20 }
+      );
+    });
+
+    it("should not include untenanted records in list filters", async () => {
+      ddbMock.reset();
+      ddbMock.on(ScanCommand).resolves({ Items: [] });
+
+      await handler(createEvent("GET", "/vehicles", { tenantId: "tenant-aaaaaaaa" }));
+      await handler(createEvent("GET", "/jobs", { tenantId: "tenant-aaaaaaaa" }));
+
+      const filters = ddbMock
+        .commandCalls(ScanCommand)
+        .map((call) => call.args[0].input.FilterExpression);
+      expect(filters).toEqual(["tenantId = :tenantId", "tenantId = :tenantId"]);
+    });
+
+    it("should deny every route when the caller has no tenant claim", async () => {
+      ddbMock.reset();
+      ddbMock.on(ScanCommand).resolves({ Items: [untenantedVehicle("vehicle-001")] });
+      ddbMock.on(GetCommand).resolves({ Item: untenantedVehicle("vehicle-001") });
+
+      for (const [method, path] of [
+        ["GET", "/vehicles"],
+        ["GET", "/vehicles/vehicle-001"],
+        ["GET", "/jobs"],
+      ]) {
+        const result = await handler(
+          createEvent(method, path, { pathParameters: { id: "vehicle-001" } })
+        );
+        expect(result.statusCode).toBe(403);
+      }
+      expect(ddbMock.calls()).toHaveLength(0);
     });
   });
 });

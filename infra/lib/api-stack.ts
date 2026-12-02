@@ -14,6 +14,7 @@ import * as secretsmanager from "aws-cdk-lib/aws-secretsmanager";
 import * as events from "aws-cdk-lib/aws-events";
 import * as targets from "aws-cdk-lib/aws-events-targets";
 import { Construct } from "constructs";
+import { DEMO_TENANT_ID } from "./tenancy";
 
 // Resolve paths from this file's location so CDK works regardless of cwd
 const REPO_ROOT = path.resolve(__dirname, "..", "..");
@@ -143,6 +144,10 @@ export class ApiStack extends cdk.Stack {
         scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.PROFILE, cognito.OAuthScope.EMAIL],
       },
       preventUserExistenceErrors: true,
+      // Signed-in users may update only their email (required attributes must be
+      // writable by the client). custom:tenantId is left out so a user cannot move
+      // themselves into another tenant; only admin APIs can set it.
+      writeAttributes: new cognito.ClientAttributes().withStandardAttributes({ email: true }),
     });
 
     // =========================================================================
@@ -213,7 +218,7 @@ export class ApiStack extends cdk.Stack {
         handler: "index.handler",
         timeout: cdk.Duration.seconds(30),
         code: lambda.Code.fromInline(`
-const { CognitoIdentityProviderClient, AdminCreateUserCommand, AdminSetUserPasswordCommand, AdminGetUserCommand } = require('@aws-sdk/client-cognito-identity-provider');
+const { CognitoIdentityProviderClient, AdminCreateUserCommand, AdminSetUserPasswordCommand, AdminGetUserCommand, AdminUpdateUserAttributesCommand } = require('@aws-sdk/client-cognito-identity-provider');
 const { SecretsManagerClient, GetSecretValueCommand } = require('@aws-sdk/client-secrets-manager');
 
 exports.handler = async (event) => {
@@ -224,6 +229,7 @@ exports.handler = async (event) => {
   const userPoolId = event.ResourceProperties.UserPoolId;
   const email = event.ResourceProperties.Email;
   const secretArn = event.ResourceProperties.SecretArn;
+  const tenantId = event.ResourceProperties.TenantId;
   
   if (event.RequestType === 'Delete') {
     // Don't delete user on stack deletion for demo purposes
@@ -271,6 +277,14 @@ exports.handler = async (event) => {
       Permanent: true,
     }));
     
+    // Assign the tenant with an admin call. The app client cannot write
+    // custom:tenantId, so users cannot change their own tenant.
+    await cognitoClient.send(new AdminUpdateUserAttributesCommand({
+      UserPoolId: userPoolId,
+      Username: email,
+      UserAttributes: [{ Name: 'custom:tenantId', Value: tenantId }],
+    }));
+    
     console.log('Demo user created/updated successfully');
     return { PhysicalResourceId: email };
   } catch (error) {
@@ -285,6 +299,7 @@ exports.handler = async (event) => {
               "cognito-idp:AdminCreateUser",
               "cognito-idp:AdminSetUserPassword",
               "cognito-idp:AdminGetUser",
+              "cognito-idp:AdminUpdateUserAttributes",
             ],
             resources: [this.userPool.userPoolArn],
           }),
@@ -303,6 +318,7 @@ exports.handler = async (event) => {
         UserPoolId: this.userPool.userPoolId,
         Email: demoUserEmail,
         SecretArn: demoUserSecret.secretArn,
+        TenantId: DEMO_TENANT_ID,
       },
     });
 

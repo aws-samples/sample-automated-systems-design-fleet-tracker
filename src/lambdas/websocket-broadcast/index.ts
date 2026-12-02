@@ -77,7 +77,12 @@ export const handler: DynamoDBStreamHandler = async (event) => {
       };
 
       // Group updates by tenantId for tenant-filtered broadcasts
-      const tenantId = vehicleState.tenantId || "default";
+      // A vehicle without a tenant belongs to no one, so its updates go to no one.
+      const tenantId = vehicleState.tenantId;
+      if (!tenantId) {
+        console.warn(`Skipping update for vehicle ${vehicleState.vehicleId}: no tenantId`);
+        continue;
+      }
       if (!vehicleUpdatesByTenant.has(tenantId)) {
         vehicleUpdatesByTenant.set(tenantId, []);
       }
@@ -121,9 +126,7 @@ export const handler: DynamoDBStreamHandler = async (event) => {
   // Task 14.5: Broadcast updates only to connections with matching tenantId
   for (const [tenantId, updates] of vehicleUpdatesByTenant) {
     // Filter connections to only those belonging to this tenant
-    const tenantConnections = connections.filter(conn => 
-      conn.tenantId === tenantId || conn.tenantId === "default" || !conn.tenantId
-    );
+    const tenantConnections = connections.filter(conn => conn.tenantId === tenantId);
 
     if (tenantConnections.length === 0) {
       console.log(`No connections for tenant ${tenantId}, skipping ${updates.length} updates`);
