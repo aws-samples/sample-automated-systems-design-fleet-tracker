@@ -1,6 +1,6 @@
 /**
  * Analytics Panel Component
- * Task 22: Dashboard Analytics Integration
+ * Dashboard Analytics Integration
  * 
  * Displays job metrics, vehicle utilization, and route efficiency
  */
@@ -118,7 +118,7 @@ export function AnalyticsPanel({ selectedVehicle }: AnalyticsPanelProps) {
 
           {!loading && !error && (
             <>
-              {/* Job Metrics Summary (Task 22.1) */}
+              {/* Job Metrics Summary */}
               {jobMetrics && (
                 <div className="metric-card" style={cardStyle}>
                   <div style={cardHeaderStyle}>
@@ -148,7 +148,7 @@ export function AnalyticsPanel({ selectedVehicle }: AnalyticsPanelProps) {
                 </div>
               )}
 
-              {/* Vehicle Utilization (Task 22.2) */}
+              {/* Vehicle Utilization */}
               {utilization && utilization.vehicles.length > 0 && (
                 <div className="metric-card" style={cardStyle}>
                   <div style={cardHeaderStyle}>
@@ -189,7 +189,7 @@ export function AnalyticsPanel({ selectedVehicle }: AnalyticsPanelProps) {
                 </div>
               )}
 
-              {/* Route Efficiency (Task 22.3) */}
+              {/* Route Efficiency */}
               {routes && routes.routes.length > 0 && (
                 <div className="metric-card" style={cardStyle}>
                   <div style={cardHeaderStyle}>

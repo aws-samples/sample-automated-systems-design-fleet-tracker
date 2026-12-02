@@ -392,8 +392,8 @@ describe("Vehicle API Lambda", () => {
     });
   });
 
-  // Task 6.9: Unit tests for vehicle API enhancements
-  describe("POST /jobs - Vehicle Availability Check (Task 6.3)", () => {
+  // Unit tests for vehicle API enhancements
+  describe("POST /jobs - Vehicle Availability Check", () => {
     it("should create job when vehicle is available", async () => {
       const availableVehicle = { ...sampleVehicle, status: "available" };
       ddbMock.on(GetCommand).resolves({ Item: availableVehicle });
@@ -469,7 +469,7 @@ describe("Vehicle API Lambda", () => {
     });
   });
 
-  describe("POST /jobs - Coordinate Validation (Task 6.5)", () => {
+  describe("POST /jobs - Coordinate Validation", () => {
     it("should create job with valid coordinates from geocoding", async () => {
       const availableVehicle = { ...sampleVehicle, status: "available" };
       ddbMock.on(GetCommand).resolves({ Item: availableVehicle });
@@ -542,7 +542,7 @@ describe("Vehicle API Lambda", () => {
     });
   });
 
-  describe("POST /subscriptions/email (Task 6.1)", () => {
+  describe("POST /subscriptions/email", () => {
     it("should subscribe email successfully", async () => {
       // Reset mocks and set up specific mock for this test
       ddbMock.reset();
@@ -596,7 +596,7 @@ describe("Vehicle API Lambda", () => {
     });
   });
 
-  describe("DELETE /subscriptions/email (Task 6.1)", () => {
+  describe("DELETE /subscriptions/email", () => {
     it("should unsubscribe email successfully", async () => {
       // Reset mocks and set up specific mock for this test
       ddbMock.reset();

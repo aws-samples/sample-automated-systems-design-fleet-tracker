@@ -70,13 +70,13 @@ const ingestionStack = new IngestionStack(app, "FleetIngestionStack", {
 });
 ingestionStack.addStackDependency(iotStack);
 
-// 3. Phase 2 Tables Stack - New DynamoDB tables and GSIs for multi-tenant and analytics
+// 3. Phase 2 Tables Stack - DynamoDB tables and GSIs for tenant data and analytics
 const phase2TablesStack = new Phase2TablesStack(app, "FleetPhase2TablesStack", {
   env,
   vehicleStateTable: ingestionStack.vehicleStateTable,
   dispatchTable: ingestionStack.dispatchTable,
   websocketConnectionsTable: ingestionStack.websocketConnectionsTable,
-  description: "Fleet tracking Phase 2 - Multi-tenant tables and analytics",
+  description: "Fleet tracking Phase 2 - Tenant and analytics tables",
 });
 phase2TablesStack.addStackDependency(ingestionStack);
 

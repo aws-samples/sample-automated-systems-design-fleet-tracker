@@ -64,7 +64,7 @@ interface LogData {
   [key: string]: unknown;
 }
 
-// Structured logging (Requirement 6.1-6.4)
+// Structured logging
 function log(level: "INFO" | "ERROR" | "WARN", message: string, data?: Partial<LogData>): void {
   const logEntry: LogData = {
     level,
@@ -75,7 +75,7 @@ function log(level: "INFO" | "ERROR" | "WARN", message: string, data?: Partial<L
   console.log(JSON.stringify(logEntry));
 }
 
-// Valid vehicle status transitions (Requirement 2.5)
+// Valid vehicle status transitions
 const VALID_TRANSITIONS: Record<VehicleStatus, VehicleStatus[]> = {
   'available': ['en-route'],
   'en-route': ['returning', 'on-site'],
@@ -123,7 +123,7 @@ async function getDispatchAssignment(jobId: string, vehicleId: string): Promise<
   return result.Item as { status: string; tenantId?: string; address?: string } | null;
 }
 
-// Requirement 1.1, 1.2: Update dispatch assignment to completed
+// Update dispatch assignment to completed
 async function updateDispatchAssignment(jobId: string, vehicleId: string, completedAt: string): Promise<void> {
   log("INFO", "Updating dispatch assignment to completed", { jobId, vehicleId });
   try {
@@ -139,7 +139,7 @@ async function updateDispatchAssignment(jobId: string, vehicleId: string, comple
   } catch (error: unknown) {
     const err = error as { name?: string };
     if (err.name === "ConditionalCheckFailedException") {
-      // Requirement 1.4: Handle non-existent or already-completed job gracefully
+      // Handle non-existent or already-completed job gracefully
       log("WARN", "Job does not exist or was already completed, skipping update", { jobId, vehicleId });
       return;
     }
@@ -147,7 +147,7 @@ async function updateDispatchAssignment(jobId: string, vehicleId: string, comple
   }
 }
 
-// Requirement 2.2, 2.3: Update vehicle status to returning on job completion
+// Update vehicle status to returning on job completion
 async function updateVehicleStatusToReturning(vehicleId: string): Promise<void> {
   log("INFO", "Updating vehicle state to returning", { vehicleId });
   await ddb.send(new UpdateCommand({
@@ -160,7 +160,7 @@ async function updateVehicleStatusToReturning(vehicleId: string): Promise<void> 
   log("INFO", "Vehicle state updated successfully", { vehicleId, status: "returning" });
 }
 
-// Requirement 4.4: Update vehicle status to available on home base return
+// Update vehicle status to available on home base return
 async function updateVehicleStatusToAvailable(vehicleId: string): Promise<void> {
   log("INFO", "Updating vehicle state to available", { vehicleId });
   await ddb.send(new UpdateCommand({
@@ -173,7 +173,7 @@ async function updateVehicleStatusToAvailable(vehicleId: string): Promise<void> 
   log("INFO", "Vehicle state updated successfully", { vehicleId, status: "available" });
 }
 
-// Requirement 1.3: Delete job geofence after completion (one-time use)
+// Delete job geofence after completion (one-time use)
 async function deleteGeofence(geofenceId: string): Promise<void> {
   log("INFO", "Deleting geofence", { geofenceId, collectionName: GEOFENCE_COLLECTION_NAME });
   await locationClient.send(new BatchDeleteGeofenceCommand({
@@ -183,7 +183,7 @@ async function deleteGeofence(geofenceId: string): Promise<void> {
   log("INFO", "Geofence deleted successfully", { geofenceId });
 }
 
-// Requirement 3.1, 3.2: Publish job completion notification to SNS
+// Publish job completion notification to SNS
 async function publishJobCompletionNotification(
   jobId: string,
   vehicleId: string,
@@ -217,7 +217,7 @@ async function publishJobCompletionNotification(
   log("INFO", "Job completion notification published successfully", { jobId, vehicleId });
 }
 
-// Requirement 6.5: Emit CloudWatch metric for job completion
+// Emit CloudWatch metric for job completion
 async function emitJobCompletionMetric(vehicleId: string, tenantId?: string): Promise<void> {
   try {
     await cloudWatchClient.send(new PutMetricDataCommand({
@@ -339,7 +339,7 @@ async function broadcastJobCompletion(jobId: string, vehicleId: string, complete
   log("INFO", "Job completion broadcast completed", { jobId, connectionCount: connections.length });
 }
 
-// Handle job geofence ENTER event (Requirement 1.1-1.5, 2.2-2.4)
+// Handle job geofence ENTER event
 async function handleJobCompletion(
   jobId: string,
   vehicleId: string,
@@ -369,13 +369,13 @@ async function handleJobCompletion(
   // Update dispatch assignment to completed
   await updateDispatchAssignment(jobId, vehicleId, completedAt);
 
-  // Update vehicle status to returning (Requirement 2.2, 2.3)
+  // Update vehicle status to returning
   await updateVehicleStatusToReturning(vehicleId);
 
-  // Delete job geofence (Requirement 1.3)
+  // Delete job geofence
   await deleteGeofence(geofenceId);
 
-  // Publish notification to SQS (Requirement 3.1, 3.2)
+  // Publish notification to SQS
   await publishJobCompletionNotification(
     jobId,
     vehicleId,
@@ -384,7 +384,7 @@ async function handleJobCompletion(
     assignment.tenantId || vehicleState?.tenantId
   );
 
-  // Emit CloudWatch metric (Requirement 6.5)
+  // Emit CloudWatch metric
   await emitJobCompletionMetric(vehicleId, assignment.tenantId || vehicleState?.tenantId);
 
   // Broadcast to WebSocket clients
@@ -398,7 +398,7 @@ async function handleJobCompletion(
   });
 }
 
-// Handle home base geofence ENTER event (Requirement 4.4-4.6)
+// Handle home base geofence ENTER event
 async function handleHomeBaseReturn(
   vehicleId: string,
   geofenceId: string,
@@ -411,7 +411,7 @@ async function handleHomeBaseReturn(
     return;
   }
 
-  // Requirement 4.6: Only update to available if current status is "returning"
+  // Only update to available if current status is "returning"
   if (vehicleState.status !== "returning") {
     log("INFO", "Ignoring home base entry - vehicle not in returning status", {
       vehicleId,
@@ -421,7 +421,7 @@ async function handleHomeBaseReturn(
     return;
   }
 
-  // Validate transition (Requirement 2.5)
+  // Validate transition
   if (!isValidTransition(vehicleState.status, 'available')) {
     log("WARN", "Invalid status transition from returning to available", {
       vehicleId,
@@ -431,10 +431,10 @@ async function handleHomeBaseReturn(
     return;
   }
 
-  // Update vehicle status to available (Requirement 4.4)
+  // Update vehicle status to available
   await updateVehicleStatusToAvailable(vehicleId);
 
-  // Requirement 4.5: Do NOT delete home base geofence (persistent)
+  // Do NOT delete home base geofence (persistent)
   log("INFO", "Home base return processed successfully - geofence preserved", {
     requestId,
     vehicleId,
@@ -450,7 +450,7 @@ export const handler = async (
   const vehicleId = DeviceId;
   const requestId = context.awsRequestId;
 
-  // Requirement 6.1: Log all events with structured format
+  // Log all events with structured format
   log("INFO", "Received geofence event", {
     requestId,
     eventType: EventType,
@@ -469,7 +469,7 @@ export const handler = async (
   const completedAt = new Date().toISOString();
 
   try {
-    // Check if this is a home base geofence (Requirement 4.4-4.6)
+    // Check if this is a home base geofence
     if (isHomeBaseGeofence(GeofenceId)) {
       await emitGeofenceEventMetric(EventType, "home");
       const homeVehicleId = extractVehicleIdFromHomeBase(GeofenceId);
@@ -486,7 +486,7 @@ export const handler = async (
       return;
     }
 
-    // Check if this is a job geofence (Requirement 1.1-1.5)
+    // Check if this is a job geofence
     const jobId = extractJobId(GeofenceId);
     if (jobId) {
       await emitGeofenceEventMetric(EventType, "job");
@@ -498,7 +498,7 @@ export const handler = async (
     log("WARN", "Unknown geofence type", { geofenceId: GeofenceId, requestId });
   } catch (error: unknown) {
     const err = error as { name?: string; message?: string };
-    // Requirement 6.4: Log errors with full context
+    // Log errors with full context
     log("ERROR", "Failed to process geofence event", {
       requestId,
       geofenceId: GeofenceId,

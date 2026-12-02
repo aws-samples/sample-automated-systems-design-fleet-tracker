@@ -2,7 +2,7 @@
  * ServiceNow Handler Lambda
  * 
  * Tasks 24-27: ServiceNow Integration for incident management
- * Requirements: 20.1-20.6, 21.1-21.5, 22.1-22.5
+ * 20.6, 21.1-21.5, 22.1-22.5
  * 
  * Handles:
  * - System error incidents from CloudWatch alarms
@@ -81,7 +81,7 @@ async function withRetry<T>(fn: () => Promise<T>, retries = MAX_RETRIES): Promis
   throw lastError;
 }
 
-// ServiceNow REST API client (Task 24.3)
+// ServiceNow REST API client
 async function createIncident(incident: ServiceNowIncident): Promise<string> {
   const creds = await getCredentials();
   
@@ -123,7 +123,7 @@ async function updateIncident(sysId: string, updates: Partial<ServiceNowIncident
   });
 }
 
-// Incident deduplication (Task 26.4)
+// Incident deduplication
 async function checkExistingIncident(incidentKey: string): Promise<IncidentRecord | null> {
   const result = await docClient.send(
     new GetCommand({
@@ -173,7 +173,7 @@ async function resolveIncidentRecord(incidentKey: string): Promise<string | null
 }
 
 /**
- * Task 25: System Error Incidents - SNS Handler for CloudWatch Alarms
+ * System Error Incidents - SNS Handler for CloudWatch Alarms
  */
 export const alarmHandler: SNSHandler = async (event) => {
   console.log("Processing CloudWatch alarm:", JSON.stringify(event));
@@ -218,7 +218,7 @@ export const alarmHandler: SNSHandler = async (event) => {
 };
 
 /**
- * Task 26: Overdue Job Detection - Scheduled Handler
+ * Overdue Job Detection - Scheduled Handler
  */
 export const overdueJobHandler: ScheduledHandler = async () => {
   console.log("Checking for overdue jobs");
@@ -251,7 +251,7 @@ export const overdueJobHandler: ScheduledHandler = async () => {
       continue;
     }
 
-    // Determine urgency based on duration (Task 26.2)
+    // Determine urgency based on duration
     const isHighUrgency = job.createdAt < fourHoursAgo;
     
     // Get current vehicle position
@@ -287,7 +287,7 @@ export const overdueJobHandler: ScheduledHandler = async () => {
 };
 
 /**
- * Task 27: Stale Vehicle Detection - Scheduled Handler
+ * Stale Vehicle Detection - Scheduled Handler
  */
 export const staleVehicleHandler: ScheduledHandler = async () => {
   console.log("Checking for stale vehicles");
@@ -358,7 +358,7 @@ export const staleVehicleHandler: ScheduledHandler = async () => {
 };
 
 /**
- * Task 26.6: Resolve incident on job completion
+ * Resolve incident on job completion
  */
 export async function resolveJobIncident(jobId: string): Promise<void> {
   const incidentKey = `overdue-job-${jobId}`;
@@ -378,7 +378,7 @@ export async function resolveJobIncident(jobId: string): Promise<void> {
 }
 
 /**
- * Task 27.4: Resolve vehicle alert when vehicle resumes updates
+ * Resolve vehicle alert when vehicle resumes updates
  */
 export async function resolveVehicleAlert(vehicleId: string): Promise<void> {
   const incidentKey = `stale-vehicle-${vehicleId}`;
@@ -398,7 +398,7 @@ export async function resolveVehicleAlert(vehicleId: string): Promise<void> {
 }
 
 /**
- * Task 27.6: Manual incident creation from dashboard
+ * Manual incident creation from dashboard
  */
 export const manualIncidentHandler: APIGatewayProxyHandler = async (event): Promise<APIGatewayProxyResult> => {
   console.log("Manual incident creation request");

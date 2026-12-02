@@ -216,6 +216,7 @@ Invalidation takes 5–15 minutes to complete in the background, but the dashboa
 - **Token expired**: Sign out and sign in again (1-hour validity)
 - **Invalid credentials**: Pull the password again from Secrets Manager
 - **MFA prompt unexpected**: The demo user pool has MFA set to `OPTIONAL` — first login may prompt you to skip or set up MFA
+- **No vehicles, or 403 errors, after redeploying an older deployment**: sign out and sign in again so your token carries `custom:tenantId`. Vehicles appear once they send their next GPS report, which assigns them to the demo tenant.
 
 ### Real-time updates stop arriving
 

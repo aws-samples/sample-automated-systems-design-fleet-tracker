@@ -6,7 +6,7 @@ interface VehicleDetailProps {
   onClose: () => void;
 }
 
-// Task 22.6: Check if vehicle data is stale (no update in 2 minutes)
+// Check if vehicle data is stale (no update in 2 minutes)
 function isStale(lastUpdate: string): boolean {
   const lastUpdateTime = new Date(lastUpdate).getTime();
   const now = Date.now();
@@ -30,7 +30,7 @@ export function VehicleDetail({ vehicle, eta, onClose }: VehicleDetailProps) {
         </button>
       </div>
 
-      {/* Task 22.6: Stale indicator */}
+      {/* Stale indicator */}
       {stale && (
         <div style={{
           background: "#FFF3E0",
@@ -68,7 +68,7 @@ export function VehicleDetail({ vehicle, eta, onClose }: VehicleDetailProps) {
         <span>{vehicle.heading}°</span>
       </div>
 
-      {/* Task 22.6: Last update timestamp */}
+      {/* Last update timestamp */}
       <div className="detail-row">
         <span className="detail-label">Last Update</span>
         <span style={{ color: stale ? "#E65100" : "inherit" }}>

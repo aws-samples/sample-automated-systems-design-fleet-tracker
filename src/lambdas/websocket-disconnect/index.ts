@@ -2,7 +2,6 @@
  * WebSocket Disconnect Lambda Handler
  * Removes connection from DynamoDB when client disconnects
  *
- * Requirements: 5.13
  * - Connection management Lambda handles $disconnect route
  */
 

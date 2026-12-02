@@ -3,12 +3,11 @@
  * Triggered by DynamoDB Streams on vehicle-current-state table
  * Broadcasts vehicle position updates to connected WebSocket clients
  *
- * Requirements: 5.2, 5.12
  * - API Gateway WebSocket API pushes real-time position updates to connected clients
  * - Dashboard refreshes vehicle positions within 5 seconds of WebSocket message receipt
  * 
- * Task 14.5: Tenant-filtered WebSocket broadcasts
- * Requirements: 13.5 - Only send updates to connections with matching tenantId
+ * Tenant-filtered WebSocket broadcasts
+ * Only send updates to connections with matching tenantId
  */
 
 import { DynamoDBStreamHandler } from "aws-lambda";
@@ -123,7 +122,7 @@ export const handler: DynamoDBStreamHandler = async (event) => {
   const client = getApiGwClient();
   const staleConnections: string[] = [];
 
-  // Task 14.5: Broadcast updates only to connections with matching tenantId
+  // Broadcast updates only to connections with matching tenantId
   for (const [tenantId, updates] of vehicleUpdatesByTenant) {
     // Filter connections to only those belonging to this tenant
     const tenantConnections = connections.filter(conn => conn.tenantId === tenantId);

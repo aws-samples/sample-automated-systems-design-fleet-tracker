@@ -96,14 +96,13 @@ describe("Property Tests: Geofence Handler", () => {
   });
 
   /**
-   * Property 2: Job Completion Updates Dispatch Assignment
-   * Requirements: 1.1, 1.2
+   * Job Completion Updates Dispatch Assignment
    * 
    * For any valid job geofence ENTER event:
    * - The dispatch assignment status MUST be updated to "completed"
    * - The completedAt timestamp MUST be set
    */
-  describe("Property 2: Job Completion Updates Dispatch Assignment", () => {
+  describe("Job Completion Updates Dispatch Assignment", () => {
     it("should update dispatch assignment to completed for any valid job", async () => {
       await fc.assert(
         fc.asyncProperty(
@@ -156,14 +155,13 @@ describe("Property Tests: Geofence Handler", () => {
   });
 
   /**
-   * Property 3: Job Geofence Cleanup on Completion
-   * Requirements: 1.3
+   * Job Geofence Cleanup on Completion
    * 
    * For any job completion event:
    * - The job geofence MUST be deleted from the collection
    * - The geofence ID in the delete call MUST match the event geofence ID
    */
-  describe("Property 3: Job Geofence Cleanup on Completion", () => {
+  describe("Job Geofence Cleanup on Completion", () => {
     it("should delete job geofence after completion for any valid job", async () => {
       await fc.assert(
         fc.asyncProperty(
@@ -203,14 +201,13 @@ describe("Property Tests: Geofence Handler", () => {
   });
 
   /**
-   * Property 4: Home Base Geofence Persistence
-   * Requirements: 4.5
+   * Home Base Geofence Persistence
    * 
    * For any home base geofence ENTER event:
    * - The home base geofence MUST NOT be deleted
    * - BatchDeleteGeofence should NOT be called for home-* geofences
    */
-  describe("Property 4: Home Base Geofence Persistence", () => {
+  describe("Home Base Geofence Persistence", () => {
     it("should NOT delete home base geofence on entry", async () => {
       await fc.assert(
         fc.asyncProperty(
@@ -241,14 +238,13 @@ describe("Property Tests: Geofence Handler", () => {
   });
 
   /**
-   * Property 5: Home Base Entry Ignored for Non-Returning Vehicles
-   * Requirements: 4.6
+   * Home Base Entry Ignored for Non-Returning Vehicles
    * 
    * For any home base geofence ENTER event where vehicle status is NOT "returning":
    * - The vehicle status MUST NOT be changed
    * - No UpdateCommand should be issued for vehicle state
    */
-  describe("Property 5: Home Base Entry Ignored for Non-Returning Vehicles", () => {
+  describe("Home Base Entry Ignored for Non-Returning Vehicles", () => {
     const nonReturningStatuses = ['available', 'en-route', 'on-site', 'offline', 'idle'] as const;
 
     it("should ignore home base entry for non-returning vehicles", async () => {
@@ -281,15 +277,14 @@ describe("Property Tests: Geofence Handler", () => {
   });
 
   /**
-   * Property 1: Vehicle Status State Machine
-   * Requirements: 2.1, 2.2, 2.3, 2.5, 4.4
+   * Vehicle Status State Machine
    * 
    * Vehicle status transitions must follow the state machine:
    * - available → en-route (on job assignment)
    * - en-route → returning (on job completion)
    * - returning → available (on home base arrival)
    */
-  describe("Property 1: Vehicle Status State Machine", () => {
+  describe("Vehicle Status State Machine", () => {
     it("should transition vehicle to returning on job completion", async () => {
       await fc.assert(
         fc.asyncProperty(
@@ -362,14 +357,13 @@ describe("Property Tests: Geofence Handler", () => {
   });
 
   /**
-   * Property 10: Job Completion Notification Message Structure
-   * Requirements: 3.1, 3.2
+   * Job Completion Notification Message Structure
    * 
    * For any job completion:
    * - A message MUST be published to SQS
    * - The message MUST contain: type, jobId, vehicleId, completedAt, destination, tenantId
    */
-  describe("Property 10: Job Completion Notification Message Structure", () => {
+  describe("Job Completion Notification Message Structure", () => {
     it("should publish correctly structured notification for any job completion", async () => {
       await fc.assert(
         fc.asyncProperty(
@@ -420,13 +414,12 @@ describe("Property Tests: Geofence Handler", () => {
   });
 
   /**
-   * Property 13: Structured Logging Format
-   * Requirements: 6.1, 6.2, 6.3, 6.4
+   * Structured Logging Format
    * 
    * All log entries must be valid JSON with required fields.
    * (This is validated by the handler not throwing and completing successfully)
    */
-  describe("Property 13: Structured Logging Format", () => {
+  describe("Structured Logging Format", () => {
     it("should complete without errors for any valid geofence event", async () => {
       await fc.assert(
         fc.asyncProperty(

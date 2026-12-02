@@ -62,7 +62,7 @@ describe("ServiceNow Handler", () => {
     });
   });
 
-  describe("Alarm Handler (Task 25)", () => {
+  describe("Alarm Handler", () => {
     const createSNSEvent = (alarmName: string, state: string): SNSEvent => ({
       Records: [
         {
@@ -127,7 +127,7 @@ describe("ServiceNow Handler", () => {
     });
   });
 
-  describe("Overdue Job Handler (Task 26)", () => {
+  describe("Overdue Job Handler", () => {
     const mockScheduledEvent: ScheduledEvent = {
       version: "0",
       id: "test-event-id",
@@ -190,7 +190,7 @@ describe("ServiceNow Handler", () => {
     });
   });
 
-  describe("Stale Vehicle Handler (Task 27)", () => {
+  describe("Stale Vehicle Handler", () => {
     const mockScheduledEvent: ScheduledEvent = {
       version: "0",
       id: "test-event-id",
@@ -253,7 +253,7 @@ describe("ServiceNow Handler", () => {
     });
   });
 
-  describe("Manual Incident Handler (Task 27.6)", () => {
+  describe("Manual Incident Handler", () => {
     const createAPIEvent = (body: object): APIGatewayProxyEvent => ({
       httpMethod: "POST",
       path: "/incidents",
@@ -294,7 +294,7 @@ describe("ServiceNow Handler", () => {
     });
   });
 
-  describe("Retry logic (Task 24.3)", () => {
+  describe("Retry logic", () => {
     it("should retry on ServiceNow API failure", async () => {
       ddbMock.on(GetCommand).resolves({ Item: undefined });
       ddbMock.on(PutCommand).resolves({});

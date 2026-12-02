@@ -2,8 +2,7 @@
  * Unit Tests for WebSocket Broadcast Lambda
  * 
  * Tests tenant-filtered WebSocket broadcasts
- * Task 14.5, 14.6, 14.7: Tenant-scoped WebSocket broadcasts
- * Requirements: 13.4, 13.5
+ *, 14.6, 14.7: Tenant-scoped WebSocket broadcasts
  */
 
 import { DynamoDBStreamEvent } from "aws-lambda";
@@ -72,7 +71,7 @@ describe("WebSocket Broadcast Lambda", () => {
     jest.clearAllMocks();
   });
 
-  describe("Tenant-Filtered Broadcasts (Task 14.5)", () => {
+  describe("Tenant-Filtered Broadcasts", () => {
     it("should broadcast updates only to connections with matching tenantId", async () => {
       // Setup: Two tenants with different connections
       const connections = [

@@ -1,10 +1,9 @@
 /**
  * Property-Based Tests for WebSocket Tenant Filtering
  * 
- * Task 14.6: Property test for WebSocket tenant filtering
- * Requirements: 13.4, 13.5
+ * Property test for WebSocket tenant filtering
  * 
- * Property 28: WebSocket Tenant Filtering
+ * WebSocket Tenant Filtering
  * For any vehicle update, only WebSocket connections belonging to the same tenant
  * should receive the broadcast message.
  */
@@ -76,13 +75,12 @@ describe("WebSocket Tenant Filtering Property Tests", () => {
   });
 
   /**
-   * Property 28: WebSocket Tenant Filtering
-   * Requirements: 13.4, 13.5
+   * WebSocket Tenant Filtering
    * 
    * For any vehicle update belonging to tenant T, only WebSocket connections
    * with tenantId = T should receive the broadcast message.
    */
-  describe("Property 28: WebSocket Tenant Filtering", () => {
+  describe("WebSocket Tenant Filtering", () => {
     it("should only broadcast to connections with matching tenantId", async () => {
       await fc.assert(
         fc.asyncProperty(

@@ -2,12 +2,11 @@
  * WebSocket Connect Lambda Handler
  * Validates Cognito JWT token and stores connection in DynamoDB
  *
- * Requirements: 5.2, 5.13, 8.10
  * - WebSocket API validates Cognito token on $connect
  * - Connection management Lambda handles $connect route
  * 
- * Task 14.4: Extract tenantId from JWT token and store with connection
- * Requirements: 13.4 - Extract tenantId from JWT token on connection
+ * Extract tenantId from JWT token and store with connection
+ * Extract tenantId from JWT token on connection
  */
 
 import { APIGatewayProxyHandler, APIGatewayProxyResult } from "aws-lambda";
@@ -59,7 +58,7 @@ export const handler: APIGatewayProxyHandler = async (event): Promise<APIGateway
     
     console.log("Token verified for user:", payload.sub);
 
-    // Task 14.4: Extract tenantId from custom claim
+    // Extract tenantId from custom claim
     // The custom attribute is stored as "custom:tenantId" in the JWT
     const tenantId = (payload as Record<string, unknown>)["custom:tenantId"] as string | undefined;
     

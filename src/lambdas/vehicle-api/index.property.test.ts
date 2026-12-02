@@ -3,11 +3,11 @@
  * Tasks 6.2, 6.4, 6.6, 6.7, 6.8
  * 
  * Property Tests:
- * - Property 11: Email Subscription Round-Trip (Req 3.7)
- * - Property 6: Job Assignment Requires Available Status (Req 4.7, 4.8)
- * - Property 7: Geofence Coordinate Validation (Req 5.4)
- * - Property 8: Geofence Round-Trip (Req 5.5)
- * - Property 9: Geofence Naming Convention (Req 4.3, 5.2)
+ * - Email Subscription Round-Trip
+ * - Job Assignment Requires Available Status
+ * - Geofence Coordinate Validation
+ * - Geofence Round-Trip
+ * - Geofence Naming Convention
  */
 
 // Set environment variables BEFORE importing the handler
@@ -97,14 +97,13 @@ describe("Vehicle API Property Tests", () => {
   });
 
   /**
-   * Property 11: Email Subscription Round-Trip
-   * Requirements: 3.7
+   * Email Subscription Round-Trip
    * 
    * For any valid email address:
    * - POST /subscriptions/email creates a subscription
    * - DELETE /subscriptions/email removes the subscription
    */
-  describe("Property 11: Email Subscription Round-Trip", () => {
+  describe("Email Subscription Round-Trip", () => {
     // Arbitrary for valid email addresses
     const validEmailArb = fc.tuple(
       fc.string({ minLength: 1, maxLength: 20 }).filter(s => /^[a-z0-9]+$/.test(s)),
@@ -162,13 +161,12 @@ describe("Vehicle API Property Tests", () => {
   });
 
   /**
-   * Property 6: Job Assignment Requires Available Status
-   * Requirements: 4.7, 4.8
+   * Job Assignment Requires Available Status
    * 
    * For any vehicle status that is NOT "available":
    * - Job assignment should be rejected with 400 Bad Request
    */
-  describe("Property 6: Job Assignment Requires Available Status", () => {
+  describe("Job Assignment Requires Available Status", () => {
     const nonAvailableStatuses: VehicleStatus[] = ["en-route", "on-site", "returning", "offline", "idle"];
 
     it("should reject job assignment for non-available vehicles", async () => {
@@ -248,15 +246,14 @@ describe("Vehicle API Property Tests", () => {
   });
 
   /**
-   * Property 7: Geofence Coordinate Validation
-   * Requirements: 5.4
+   * Geofence Coordinate Validation
    * 
    * For any coordinates:
    * - Latitude must be in range [-90, 90]
    * - Longitude must be in range [-180, 180]
    * - Invalid coordinates should be rejected
    */
-  describe("Property 7: Geofence Coordinate Validation", () => {
+  describe("Geofence Coordinate Validation", () => {
     // Valid coordinate ranges
     const validLatArb = fc.double({ min: -90, max: 90, noNaN: true });
     const validLngArb = fc.double({ min: -180, max: 180, noNaN: true });
@@ -399,14 +396,13 @@ describe("Vehicle API Property Tests", () => {
   });
 
   /**
-   * Property 8: Geofence Round-Trip
-   * Requirements: 5.5
+   * Geofence Round-Trip
    * 
    * For any valid job creation:
    * - A geofence should be created with the job coordinates
    * - The geofence ID should follow the naming convention
    */
-  describe("Property 8: Geofence Round-Trip", () => {
+  describe("Geofence Round-Trip", () => {
     it("should create geofence with correct coordinates for any valid job", async () => {
       const validLatArb = fc.double({ min: -90, max: 90, noNaN: true });
       const validLngArb = fc.double({ min: -180, max: 180, noNaN: true });
@@ -469,14 +465,13 @@ describe("Vehicle API Property Tests", () => {
   });
 
   /**
-   * Property 9: Geofence Naming Convention
-   * Requirements: 4.3, 5.2
+   * Geofence Naming Convention
    * 
    * For any job creation:
    * - Geofence ID should follow pattern "job-{jobId}"
    * - Job ID should be a valid UUID
    */
-  describe("Property 9: Geofence Naming Convention", () => {
+  describe("Geofence Naming Convention", () => {
     it("should create geofence with correct naming convention", async () => {
       let capturedGeofenceId: string | undefined;
 

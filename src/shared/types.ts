@@ -2,12 +2,11 @@
  * Shared TypeScript types for Fleet Tracking Platform
  * Used across Lambda functions and dashboard
  * 
- * Requirements: 2.2, 5.3, 6.1
  */
 
 // =============================================================================
 // GPS Message Types (from IoT devices)
-// Requirements: 2.2 - GPS payload includes vehicleId, latitude, longitude, heading, speed, timestamp, ignition status
+// GPS payload includes vehicleId, latitude, longitude, heading, speed, timestamp, ignition status
 // =============================================================================
 
 /**
@@ -57,7 +56,7 @@ export interface Position {
 
 // =============================================================================
 // Vehicle State Types
-// Requirements: 2.6, 5.6 - Vehicle status: available, en-route, offline
+// Vehicle status: available, en-route, offline
 // =============================================================================
 
 /**
@@ -67,8 +66,8 @@ export type VehicleStatus = 'available' | 'en-route' | 'on-site' | 'returning' |
 
 /**
  * Current state of a vehicle (stored in vehicle-current-state DynamoDB table)
- * Requirements: 6.1 - vehicleId (PK), position, heading, speed, lastSeen, status, assignedJob
- * Task 13.1: Added tenantId for multi-tenant data isolation (Requirement 12.1)
+ * vehicleId (PK), position, heading, speed, lastSeen, status, assignedJob
+ * Added tenantId for multi-tenant data isolation
  */
 export interface VehicleState {
   /** Primary key - unique vehicle identifier */
@@ -91,13 +90,13 @@ export interface VehicleState {
   technicianName?: string;
   /** ISO 8601 timestamp of last GPS update */
   lastSeen: string;
-  /** Tenant ID for multi-tenant data isolation (Task 13.1) */
+  /** Tenant ID for multi-tenant data isolation () */
   tenantId?: string;
 }
 
 /**
  * Vehicle metadata from IoT Device Shadow
- * Requirements: 1.5 - Device Shadow stores vehicle metadata
+ * Device Shadow stores vehicle metadata
  */
 export interface VehicleMetadata {
   vehicleId: string;
@@ -109,7 +108,6 @@ export interface VehicleMetadata {
 
 // =============================================================================
 // Job/Dispatch Assignment Types
-// Requirements: 5.9, 5.10, 5.11, 6.2
 // =============================================================================
 
 /**
@@ -119,8 +117,8 @@ export type JobStatus = 'pending' | 'assigned' | 'en-route' | 'on-site' | 'compl
 
 /**
  * Dispatch assignment record (stored in dispatch-assignments DynamoDB table)
- * Requirements: 6.2 - jobId PK, vehicleId SK, stores job-to-vehicle mappings with geofenceId
- * Task 13.2: Added tenantId for multi-tenant data isolation (Requirement 12.2)
+ * jobId PK, vehicleId SK, stores job-to-vehicle mappings with geofenceId
+ * Added tenantId for multi-tenant data isolation
  */
 export interface DispatchAssignment {
   /** Primary key - unique job identifier */
@@ -145,7 +143,7 @@ export interface DispatchAssignment {
   completedAt?: string;
   /** TTL for DynamoDB auto-expiry (Unix timestamp) */
   ttl?: number;
-  /** Tenant ID for multi-tenant data isolation (Task 13.2) */
+  /** Tenant ID for multi-tenant data isolation () */
   tenantId?: string;
 }
 
@@ -176,12 +174,12 @@ export interface CreateJobResponse {
 
 // =============================================================================
 // GPS History Types
-// Requirements: 6.3, 6.4, 6.5 - Historical positions for 24h track playback
+// Historical positions for 24h track playback
 // =============================================================================
 
 /**
  * GPS history record (stored in gps-history DynamoDB table)
- * Requirements: 6.3 - vehicleId PK, timestamp SK, stores historical positions
+ * vehicleId PK, timestamp SK, stores historical positions
  */
 export interface GpsHistoryRecord {
   /** Primary key - vehicle identifier */
@@ -202,7 +200,7 @@ export interface GpsHistoryRecord {
 
 // =============================================================================
 // WebSocket Message Types
-// Requirements: 5.2, 5.12 - Real-time position updates via WebSocket
+// Real-time position updates via WebSocket
 // =============================================================================
 
 /**
@@ -263,7 +261,6 @@ export interface JobCompletedMessage {
 
 /**
  * Job completion notification message (sent to SQS for email processing)
- * Requirements: 3.1, 3.2
  */
 export interface JobCompletionNotification {
   type: "JOB_COMPLETED";
@@ -276,7 +273,7 @@ export interface JobCompletionNotification {
 
 /**
  * WebSocket connection record (stored in websocket-connections DynamoDB table)
- * Requirements: 5.13 - Connection management
+ * Connection management
  */
 export interface WebSocketConnection {
   /** Primary key - WebSocket connection ID */
@@ -335,7 +332,7 @@ export interface WebSocketConnectionKey {
 
 // =============================================================================
 // API Response Types
-// Requirements: 5.3 - REST API responses
+// REST API responses
 // =============================================================================
 
 /**
@@ -385,7 +382,7 @@ export interface JobListResponse {
 
 // =============================================================================
 // Geofence Types
-// Requirements: 3.6, 3.7, 3.8, 3.9 - Geofence for auto-arrival detection
+// Geofence for auto-arrival detection
 // =============================================================================
 
 /**
@@ -411,7 +408,7 @@ export interface GeofenceEvent {
 
 // =============================================================================
 // IoT Types
-// Requirements: 2.1, 2.3, 2.4 - IoT Core message routing
+// IoT Core message routing
 // =============================================================================
 
 /**

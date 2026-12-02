@@ -1,6 +1,6 @@
 /**
  * Unit Tests for Analytics API
- * Task 19.6: Unit tests for analytics endpoints
+ * Unit tests for analytics endpoints
  */
 
 import { APIGatewayProxyEvent } from "aws-lambda";
@@ -67,7 +67,7 @@ describe("Analytics API", () => {
     });
   });
 
-  describe("GET /analytics/jobs (Task 17.2)", () => {
+  describe("GET /analytics/jobs", () => {
     it("should return job metrics aggregated from analytics table", async () => {
       ddbMock.on(QueryCommand).resolves({
         Items: [
@@ -122,7 +122,7 @@ describe("Analytics API", () => {
     });
   });
 
-  describe("GET /analytics/utilization (Task 18.1)", () => {
+  describe("GET /analytics/utilization", () => {
     it("should return utilization metrics per vehicle", async () => {
       ddbMock.on(QueryCommand).resolves({
         Items: [
@@ -162,7 +162,7 @@ describe("Analytics API", () => {
     });
   });
 
-  describe("GET /analytics/routes (Task 19.2)", () => {
+  describe("GET /analytics/routes", () => {
     it("should return route efficiency metrics", async () => {
       ddbMock.on(ScanCommand).resolves({
         Items: [
@@ -215,9 +215,10 @@ describe("Analytics API", () => {
 
       expect(result).toBeDefined();
       expect(result!.statusCode).toBe(200);
-      const body = JSON.parse(result!.body);
-      expect(body.routes).toHaveLength(1);
-      expect(body.routes[0].jobId).toBe("j1");
+      // DynamoDB applies the filter; the mock does not, so check what was sent.
+      const scan = ddbMock.commandCalls(ScanCommand)[0].args[0].input;
+      expect(scan.FilterExpression).toBe("tenantId = :tenantId");
+      expect(scan.ExpressionAttributeValues).toEqual({ ":tenantId": "tenant-123" });
     });
   });
 

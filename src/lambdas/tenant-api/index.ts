@@ -1,8 +1,7 @@
 /**
  * Tenant Management API Lambda Handler
  * 
- * Task 15: Tenant Management API
- * Requirements: 14.1, 14.2, 14.3, 14.4, 14.5, 14.6
+ * Tenant Management API
  * 
  * Endpoints:
  * - POST /admin/tenants - Create new tenant
@@ -44,7 +43,7 @@ function response(statusCode: number, body: unknown): APIGatewayProxyResult {
   };
 }
 
-// Task 15.8: Check if user has platform_admin role
+// Check if user has platform_admin role
 function isPlatformAdmin(event: Parameters<APIGatewayProxyHandler>[0]): boolean {
   const claims = event.requestContext?.authorizer?.claims;
   if (!claims) return false;
@@ -74,7 +73,7 @@ export const handler: APIGatewayProxyHandler = async (event): Promise<APIGateway
   try {
     const { httpMethod, path, pathParameters } = event;
 
-    // Task 15.8: Require platform_admin role for all /admin/* endpoints
+    // Require platform_admin role for all /admin/* endpoints
     if (!isPlatformAdmin(event)) {
       return response(403, { error: "Forbidden", message: "Platform admin role required" });
     }
@@ -107,8 +106,7 @@ export const handler: APIGatewayProxyHandler = async (event): Promise<APIGateway
 };
 
 /**
- * Task 15.2: Create new tenant
- * Requirements: 14.1, 14.2
+ * Create new tenant
  */
 async function createTenant(event: Parameters<APIGatewayProxyHandler>[0]): Promise<APIGatewayProxyResult> {
   if (!event.body) {
@@ -138,7 +136,7 @@ async function createTenant(event: Parameters<APIGatewayProxyHandler>[0]): Promi
     return response(400, { error: "Bad Request", message: "Invalid email format" });
   }
 
-  // Task 15.2: Generate UUID for tenantId
+  // Generate UUID for tenantId
   const tenantId = randomUUID();
   const now = new Date().toISOString();
 
@@ -165,8 +163,7 @@ async function createTenant(event: Parameters<APIGatewayProxyHandler>[0]): Promi
 }
 
 /**
- * Task 15.4: List all tenants
- * Requirements: 14.3
+ * List all tenants
  */
 async function listTenants(): Promise<APIGatewayProxyResult> {
   const result = await docClient.send(
@@ -199,8 +196,7 @@ async function getTenant(tenantId: string): Promise<APIGatewayProxyResult> {
 }
 
 /**
- * Task 15.5: Update tenant (enable/disable)
- * Requirements: 14.4
+ * Update tenant (enable/disable)
  */
 async function updateTenant(
   tenantId: string,

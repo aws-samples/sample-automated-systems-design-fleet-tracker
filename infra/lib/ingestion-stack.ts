@@ -85,7 +85,7 @@ export class IngestionStack extends cdk.Stack {
     });
 
     // DynamoDB: GPS history for 24h track playback
-    // Requirements: 6.3, 6.7 - vehicleId PK, timestamp SK, TTL for auto-expiry
+    // vehicleId PK, timestamp SK, TTL for auto-expiry
     this.gpsHistoryTable = new dynamodb.Table(this, "GpsHistory", {
       tableName: "gps-history",
       partitionKey: { name: "vehicleId", type: dynamodb.AttributeType.STRING },
@@ -96,7 +96,7 @@ export class IngestionStack extends cdk.Stack {
     });
 
     // DynamoDB: WebSocket connections for real-time updates
-    // Requirements: 5.13 - connectionId PK, TTL for auto-cleanup
+    // connectionId PK, TTL for auto-cleanup
     this.websocketConnectionsTable = new dynamodb.Table(this, "WebSocketConnections", {
       tableName: "websocket-connections",
       partitionKey: { name: "connectionId", type: dynamodb.AttributeType.STRING },
@@ -106,7 +106,7 @@ export class IngestionStack extends cdk.Stack {
     });
 
     // S3: GPS archive bucket for data beyond 24h
-    // Requirements: 6.6, 8.8 - SSE-S3 encryption, block public access, versioning, lifecycle policy, enforce SSL
+    // SSE-S3 encryption, block public access, versioning, lifecycle policy, enforce SSL
     this.gpsArchiveBucket = new s3.Bucket(this, "GpsArchiveBucket", {
       bucketName: `fleet-gps-archive-${this.account}`,
       encryption: s3.BucketEncryption.S3_MANAGED,
@@ -168,7 +168,7 @@ export class IngestionStack extends cdk.Stack {
     // reach the tracker through the native `location` IoT rule action defined in
     // LocationStack, so no geo: permissions are needed here.
 
-    // Requirements: 2.5, 2.6, 2.7, 6.4 - Configure batch size 10, 5s window
+    // Configure batch size 10, 5s window
     gpsProcessor.addEventSource(
       new eventsources.KinesisEventSource(this.gpsStream, {
         startingPosition: lambda.StartingPosition.LATEST,
@@ -182,7 +182,6 @@ export class IngestionStack extends cdk.Stack {
     );
 
     // IoT Rules Engine - Route GPS messages to Kinesis and Location Service
-    // Requirements: 2.3, 2.4, 2.8
 
     // DLQ for failed IoT Rule actions
     this.iotRulesDlq = new sqs.Queue(this, "IoTRulesDLQ", {

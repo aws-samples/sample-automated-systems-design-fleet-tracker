@@ -84,7 +84,7 @@ export const handler: APIGatewayProxyHandler = async (event): Promise<APIGateway
 };
 
 /**
- * Task 17.2: GET /analytics/jobs - Job completion metrics
+ * GET /analytics/jobs - Job completion metrics
  * Query analytics table for each date in range, aggregate results
  */
 async function getJobMetrics(
@@ -162,7 +162,7 @@ async function getJobMetrics(
 }
 
 /**
- * Task 18.1: GET /analytics/utilization - Vehicle utilization metrics
+ * GET /analytics/utilization - Vehicle utilization metrics
  */
 async function getUtilizationMetrics(
   tenantId: string,
@@ -234,7 +234,7 @@ async function getUtilizationMetrics(
 }
 
 /**
- * Task 19.2: GET /analytics/routes - Route efficiency metrics
+ * GET /analytics/routes - Route efficiency metrics
  */
 async function getRouteEfficiency(
   tenantId: string,
@@ -242,10 +242,12 @@ async function getRouteEfficiency(
   endDate?: string,
   vehicleId?: string
 ): Promise<APIGatewayProxyResult> {
-  // Query all jobs (for demo, don't filter by tenant)
+  // Scan and filter for the demo; production would query a tenantId GSI.
   const result = await docClient.send(
     new ScanCommand({
       TableName: DISPATCH_TABLE,
+      FilterExpression: "tenantId = :tenantId",
+      ExpressionAttributeValues: { ":tenantId": tenantId },
     })
   );
 

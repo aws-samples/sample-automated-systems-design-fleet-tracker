@@ -61,11 +61,10 @@ describe("ServiceNow Handler Property Tests", () => {
   });
 
   /**
-   * Property 39: ServiceNow Incident Structure
-   * Requirements: 20.3, 21.2, 22.2
+   * ServiceNow Incident Structure
    * All incidents must have required fields
    */
-  describe("Property 39: ServiceNow Incident Structure", () => {
+  describe("ServiceNow Incident Structure", () => {
     it("should create incidents with required fields for any alarm", async () => {
       await fc.assert(
         fc.asyncProperty(
@@ -136,11 +135,10 @@ describe("ServiceNow Handler Property Tests", () => {
   });
 
   /**
-   * Property 41: ServiceNow Incident Deduplication
-   * Requirements: 21.5
+   * ServiceNow Incident Deduplication
    * Duplicate incidents should not be created
    */
-  describe("Property 41: ServiceNow Incident Deduplication", () => {
+  describe("ServiceNow Incident Deduplication", () => {
     it("should not create duplicate incidents for same alarm", async () => {
       await fc.assert(
         fc.asyncProperty(
@@ -205,11 +203,10 @@ describe("ServiceNow Handler Property Tests", () => {
   });
 
   /**
-   * Property 40: Overdue Job Escalation
-   * Requirements: 21.1, 21.3
+   * Overdue Job Escalation
    * Urgency should increase with job duration
    */
-  describe("Property 40: Overdue Job Escalation", () => {
+  describe("Overdue Job Escalation", () => {
     it("should set appropriate urgency based on overdue duration", async () => {
       // This is tested in unit tests with specific time values
       // Property test validates the general behavior

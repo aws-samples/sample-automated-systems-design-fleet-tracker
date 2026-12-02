@@ -234,7 +234,7 @@ describe("GPS Processor Lambda", () => {
   // Service call. Positions now reach the tracker via the native `location` IoT rule
   // action (GpsToLocationRule), which is asserted in infra/test/location-stack.test.ts.
 
-  describe("stale timestamp handling (Task 9.3)", () => {
+  describe("stale timestamp handling", () => {
     it("should process stale timestamps without rejection", async () => {
       ddbMock.on(UpdateCommand).resolves({});
       ddbMock.on(PutCommand).resolves({});
@@ -255,7 +255,7 @@ describe("GPS Processor Lambda", () => {
     });
   });
 
-  describe("timestamp preservation (Task 9.1)", () => {
+  describe("timestamp preservation", () => {
     it("should use GPS payload timestamp for lastSeen", async () => {
       ddbMock.on(UpdateCommand).resolves({});
       ddbMock.on(PutCommand).resolves({});

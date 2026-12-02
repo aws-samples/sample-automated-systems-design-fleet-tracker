@@ -83,7 +83,7 @@ The `cdk deploy --all` command deploys seven stacks:
 |-------|-----------------|
 | **FleetIoTStack** | IoT Core thing group, device policy, one thing per vehicle, fleet indexing |
 | **FleetIngestionStack** | Kinesis Data Stream, `fleet_gps_to_kinesis` IoT rule, DynamoDB tables (vehicle state, GPS history, dispatch, WebSocket connections), GPS Processor and active-vehicles-counter Lambdas, two SQS dead letter queues |
-| **FleetPhase2TablesStack** | Tenant tables (single demo tenant), analytics aggregation, GSIs on core tables |
+| **FleetPhase2TablesStack** | Tenants table (empty until you create tenants), email subscriptions, analytics aggregation, GSIs on core tables |
 | **FleetLocationStack** | Amazon Location Service tracker, geofence collection, map, place index, route calculator, `fleet_gps_to_location` IoT rule, geofence handler and email processor Lambdas |
 | **FleetMonitoringStack** | CloudWatch dashboard, alarms, SNS alerting topic |
 | **FleetApiStack** | REST API, WebSocket API, Cognito user pool, vehicle/tenant/analytics Lambdas |
@@ -146,7 +146,7 @@ The platform provides two integration patterns for illustration; harden them bef
 ### REST API
 
 ```bash
-GET  /vehicles                    # All vehicles with current positions
+GET  /vehicles                    # Your tenant's vehicles with current positions
 GET  /vehicles/{id}               # Single vehicle detail
 GET  /vehicles/{id}/history       # Historical track (24h)
 POST /jobs                        # Dispatch a job

@@ -43,8 +43,7 @@ export class Phase2TablesStack extends cdk.Stack {
     } = props;
 
     // =========================================================================
-    // Task 1.1: Create tenants DynamoDB table
-    // Requirements: 14.1, 14.2, 14.3
+    // Create tenants DynamoDB table
     // =========================================================================
     this.tenantsTable = new dynamodb.Table(this, "TenantsTable", {
       tableName: "tenants",
@@ -56,8 +55,7 @@ export class Phase2TablesStack extends cdk.Stack {
     });
 
     // =========================================================================
-    // Task 1.2: Create email-subscriptions DynamoDB table
-    // Requirements: 3.7
+    // Create email-subscriptions DynamoDB table
     // =========================================================================
     this.emailSubscriptionsTable = new dynamodb.Table(this, "EmailSubscriptionsTable", {
       tableName: "email-subscriptions",
@@ -69,8 +67,7 @@ export class Phase2TablesStack extends cdk.Stack {
     });
 
     // =========================================================================
-    // Task 1.3: Create analytics-daily DynamoDB table
-    // Requirements: 19.3
+    // Create analytics-daily DynamoDB table
     // =========================================================================
     this.analyticsDailyTable = new dynamodb.Table(this, "AnalyticsDailyTable", {
       tableName: "analytics-daily",
@@ -82,8 +79,7 @@ export class Phase2TablesStack extends cdk.Stack {
     });
 
     // =========================================================================
-    // Task 1.5: Add GSIs to existing tables
-    // Requirements: 12.1, 12.2, 12.3, 13.5
+    // Add GSIs to existing tables
     // =========================================================================
 
     // GSI on vehicle-current-state for tenant-scoped queries

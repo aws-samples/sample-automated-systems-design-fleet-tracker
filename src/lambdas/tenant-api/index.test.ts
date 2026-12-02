@@ -1,6 +1,6 @@
 /**
  * Unit Tests for Tenant Management API
- * Task 15.10: Unit tests for tenant management API
+ * Unit tests for tenant management API
  */
 
 import { APIGatewayProxyEvent } from "aws-lambda";
@@ -49,7 +49,7 @@ describe("Tenant Management API", () => {
     jest.clearAllMocks();
   });
 
-  describe("Authorization (Task 15.8)", () => {
+  describe("Authorization", () => {
     it("should return 403 for non-admin users", async () => {
       const event = createEvent("GET", "/admin/tenants", { isAdmin: false });
       const result = await handler(event, {} as any, () => {});
@@ -70,7 +70,7 @@ describe("Tenant Management API", () => {
     });
   });
 
-  describe("POST /admin/tenants (Task 15.2)", () => {
+  describe("POST /admin/tenants", () => {
     it("should create tenant with UUID", async () => {
       ddbMock.on(PutCommand).resolves({});
 
@@ -110,7 +110,7 @@ describe("Tenant Management API", () => {
     });
   });
 
-  describe("GET /admin/tenants (Task 15.4)", () => {
+  describe("GET /admin/tenants", () => {
     it("should list all tenants", async () => {
       const tenants = [
         { tenantId: "t1", name: "Tenant 1", enabled: true },
@@ -129,7 +129,7 @@ describe("Tenant Management API", () => {
     });
   });
 
-  describe("PUT /admin/tenants/{tenantId} (Task 15.5)", () => {
+  describe("PUT /admin/tenants/{tenantId}", () => {
     it("should disable tenant", async () => {
       ddbMock.on(GetCommand).resolves({ Item: { tenantId: "t1", enabled: true } });
       ddbMock.on(UpdateCommand).resolves({
