@@ -319,8 +319,8 @@ aws logs tail "/aws/lambda/$GPS_FN" --follow
 | `start-simulator.sh` | Run the simulator |
 | `deploy-dashboard.sh` | Build the React dashboard and upload to S3 + invalidate CloudFront |
 | `update-ip-allowlist.sh` | Update WAF IP allowlist for the current public IP (re-run if your IP changes) |
-| `pre-cleanup.sh` | Detach resources that block CDK stack deletion. Run **before** `cdk destroy --all` |
-| `post-cleanup.sh` | Remove orphaned resources after CDK destroy |
+| `pre-cleanup.sh` | Delete vehicle certificates and geofences and detach resources that block CDK stack deletion. Run **before** `cdk destroy --all` |
+| `post-cleanup.sh` | After CDK destroy: delete what CDK keeps (ingestion tables, Kinesis stream, user pool) and other leftovers, wait for deletions to finish, then list anything still present and exit 1 if so |
 
 All scripts source `scripts/lib/config.sh` for shared configuration (`AWS_REGION`, `FLEET_VEHICLES`, etc.).
 

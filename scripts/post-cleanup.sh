@@ -1,8 +1,11 @@
 #!/bin/bash
 # Fleet Tracking Platform - Post-Cleanup Script
-# Removes orphaned resources that may remain after CDK stack deletion
+# Removes resources that CDK keeps or cannot delete, waits for the deletions to
+# finish, then checks that nothing with a fixed name is left. A redeploy fails if
+# any of these names still exist.
 # Run AFTER: npx cdk destroy --all --force
 # Usage: ./scripts/post-cleanup.sh
+# Exits 1 if any resource is still present at the end.
 
 set -e
 
@@ -13,116 +16,127 @@ source "$(dirname "$0")/lib/config.sh"
 # This is an AWS constraint, not configurable.
 CLOUDFRONT_WAF_REGION="us-east-1"
 
-ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text 2>/dev/null || echo "unknown")
+ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+
+# Names below must match the CDK stacks in infra/lib.
+STACKS=(FleetMonitoringStack FleetHostingStack FleetApiStack FleetLocationStack FleetIngestionStack FleetIoTStack FleetPhase2TablesStack)
+TABLES=(gps-history vehicle-current-state websocket-connections dispatch-assignments tenants email-subscriptions analytics-daily)
+GPS_STREAM="fleet-gps-stream"
+QUEUES=(fleet-gps-processor-dlq fleet-iot-rules-dlq fleet-job-completion-dlq)
+TOPICS=(fleet-ops-alerts fleet-job-completions)
+USER_POOL_NAME="fleet-dispatch-users"
+IDENTITY_POOL_NAME="fleet_tracking_identity_pool"
+SECRET_PREFIX="fleet-tracking/"
 
 echo "Fleet Tracking Platform - Post-Cleanup"
 echo "======================================="
 echo "Region: $AWS_REGION"
 echo "Account: $ACCOUNT_ID"
 echo ""
-echo "This script removes any orphaned resources after CDK destroy."
-echo ""
 
-# 1. IoT Certificates (delete any remaining)
-echo "=== Cleaning Orphaned IoT Certificates ==="
-for thing in "${FLEET_VEHICLES[@]}"; do
-  cert_arns=$(aws iot list-thing-principals --thing-name "$thing" --region "$AWS_REGION" --query 'principals[*]' --output text 2>/dev/null || true)
-  if [ -n "$cert_arns" ]; then
-    for cert_arn in $cert_arns; do
-      cert_id=$(echo "$cert_arn" | cut -d'/' -f2)
-      echo "  Deleting orphaned certificate $cert_id..."
-      aws iot detach-thing-principal --thing-name "$thing" --principal "$cert_arn" --region "$AWS_REGION" 2>/dev/null || true
-      aws iot detach-policy --policy-name "$FLEET_VEHICLE_POLICY" --target "$cert_arn" --region "$AWS_REGION" 2>/dev/null || true
-      aws iot update-certificate --certificate-id "$cert_id" --new-status INACTIVE --region "$AWS_REGION" 2>/dev/null || true
-      aws iot delete-certificate --certificate-id "$cert_id" --region "$AWS_REGION" 2>/dev/null || true
-    done
+# 1. Stacks that are still present (for example DELETE_FAILED). Delete them first so
+# CloudFormation removes what it can before the steps below remove the rest.
+echo "=== Deleting Remaining CloudFormation Stacks ==="
+for stack in "${STACKS[@]}"; do
+  status=$(aws cloudformation describe-stacks --stack-name "$stack" --region "$AWS_REGION" --query "Stacks[0].StackStatus" --output text 2>/dev/null || echo "NOT_FOUND")
+  if [[ "$status" != "NOT_FOUND" ]]; then
+    echo "  Deleting $stack (status: $status)..."
+    aws cloudformation delete-stack --stack-name "$stack" --region "$AWS_REGION" 2>/dev/null || true
+    aws cloudformation wait stack-delete-complete --stack-name "$stack" --region "$AWS_REGION" 2>/dev/null \
+      || echo "  $stack did not finish deleting; the steps below remove its resources"
   fi
 done
 
-# 2. IoT Things (delete any remaining)
-echo "=== Cleaning Orphaned IoT Things ==="
+# 2. IoT certificates created by provision-devices.sh. Only certificates attached to
+# the fleet vehicle policy or a fleet Thing are touched, never other certificates
+# in the account.
+echo "=== Deleting Fleet IoT Certificates ==="
+cert_arns=$(aws iot list-targets-for-policy --policy-name "$FLEET_VEHICLE_POLICY" --region "$AWS_REGION" --query 'targets[*]' --output text 2>/dev/null || true)
+for thing in "${FLEET_VEHICLES[@]}"; do
+  cert_arns="$cert_arns $(aws iot list-thing-principals --thing-name "$thing" --region "$AWS_REGION" --query 'principals[*]' --output text 2>/dev/null || true)"
+done
+for cert_arn in $(echo "$cert_arns" | tr ' \t' '\n\n' | grep ':cert/' | sort -u); do
+  cert_id=$(echo "$cert_arn" | cut -d'/' -f2)
+  for thing in $(aws iot list-principal-things --principal "$cert_arn" --region "$AWS_REGION" --query 'things[*]' --output text 2>/dev/null || true); do
+    aws iot detach-thing-principal --thing-name "$thing" --principal "$cert_arn" --region "$AWS_REGION" 2>/dev/null || true
+  done
+  aws iot detach-policy --policy-name "$FLEET_VEHICLE_POLICY" --target "$cert_arn" --region "$AWS_REGION" 2>/dev/null || true
+  aws iot update-certificate --certificate-id "$cert_id" --new-status INACTIVE --region "$AWS_REGION" 2>/dev/null || true
+  aws iot delete-certificate --certificate-id "$cert_id" --region "$AWS_REGION" 2>/dev/null && echo "  Deleted certificate $cert_id" || true
+done
+
+# 3. IoT Things, Thing Group and policy
+echo "=== Deleting IoT Things, Thing Group and Policy ==="
 for thing in "${FLEET_VEHICLES[@]}"; do
   aws iot delete-thing --thing-name "$thing" --region "$AWS_REGION" 2>/dev/null && echo "  Deleted $thing" || true
 done
-
-# 3. IoT Thing Group
-echo "=== Cleaning IoT Thing Group ==="
 aws iot delete-thing-group --thing-group-name "$FLEET_THING_GROUP" --region "$AWS_REGION" 2>/dev/null && echo "  Deleted $FLEET_THING_GROUP" || true
-
-# 4. IoT Thing Type
-echo "=== Cleaning IoT Thing Type ==="
-# Deprecate first, then delete
-aws iot deprecate-thing-type --thing-type-name "FleetVehicle" --region "$AWS_REGION" 2>/dev/null || true
-aws iot delete-thing-type --thing-type-name "FleetVehicle" --region "$AWS_REGION" 2>/dev/null && echo "  Deleted FleetVehicle thing type" || true
-
-# 5. IoT Policy
-echo "=== Cleaning IoT Policy ==="
 aws iot delete-policy --policy-name "$FLEET_VEHICLE_POLICY" --region "$AWS_REGION" 2>/dev/null && echo "  Deleted $FLEET_VEHICLE_POLICY" || true
 
-# 6. DynamoDB Tables (if any remain)
-echo "=== Cleaning Orphaned DynamoDB Tables ==="
-for table in gps-history vehicle-current-state websocket-connections dispatch-assignments tenants email-subscriptions analytics-daily; do
-  aws dynamodb delete-table --table-name "$table" --region "$AWS_REGION" 2>/dev/null && echo "  Deleted $table" || true
+# 4. DynamoDB tables. CDK keeps the FleetIngestionStack tables on destroy.
+echo "=== Deleting DynamoDB Tables ==="
+for table in "${TABLES[@]}"; do
+  aws dynamodb delete-table --table-name "$table" --region "$AWS_REGION" >/dev/null 2>&1 && echo "  Deleting $table..." || true
 done
 
-# 7. Kinesis Stream
-echo "=== Cleaning Kinesis Stream ==="
-aws kinesis delete-stream --stream-name "fleet-gps-stream" --region "$AWS_REGION" 2>/dev/null && echo "  Deleted fleet-gps-stream" || true
+# 5. Kinesis stream. CDK keeps it on destroy.
+echo "=== Deleting Kinesis Stream ==="
+aws kinesis delete-stream --stream-name "$GPS_STREAM" --enforce-consumer-deletion --region "$AWS_REGION" 2>/dev/null && echo "  Deleting $GPS_STREAM..." || true
 
-# 8. SQS Queues
-echo "=== Cleaning SQS Queues ==="
-for queue_name in "fleet-gps-processor-dlq" "fleet-iot-rules-dlq" "fleet-notifications" "fleet-notification-dlq"; do
+# 6. SQS queues and SNS topics
+echo "=== Deleting SQS Queues and SNS Topics ==="
+for queue_name in "${QUEUES[@]}"; do
   queue_url=$(aws sqs get-queue-url --queue-name "$queue_name" --region "$AWS_REGION" --query "QueueUrl" --output text 2>/dev/null || true)
   if [ -n "$queue_url" ] && [ "$queue_url" != "None" ]; then
     aws sqs delete-queue --queue-url "$queue_url" --region "$AWS_REGION" 2>/dev/null && echo "  Deleted $queue_name" || true
   fi
 done
+for topic in "${TOPICS[@]}"; do
+  aws sns delete-topic --topic-arn "arn:aws:sns:$AWS_REGION:$ACCOUNT_ID:$topic" --region "$AWS_REGION" 2>/dev/null && echo "  Deleted $topic" || true
+done
 
-# 9. Cognito User Pool
-echo "=== Cleaning Cognito User Pool ==="
-pool_id=$(aws cognito-idp list-user-pools --max-results 20 --region "$AWS_REGION" --query "UserPools[?Name=='fleet-dispatch-users'].Id" --output text 2>/dev/null)
-if [ -n "$pool_id" ] && [ "$pool_id" != "None" ]; then
-  aws cognito-idp delete-user-pool --user-pool-id "$pool_id" --region "$AWS_REGION" 2>/dev/null && echo "  Deleted fleet-dispatch-users" || true
-fi
+# 7. Cognito. CDK keeps the user pool on destroy.
+echo "=== Deleting Cognito Pools ==="
+pool_ids=$(aws cognito-idp list-user-pools --max-results 60 --region "$AWS_REGION" --query "UserPools[?Name=='$USER_POOL_NAME'].Id" --output text 2>/dev/null || true)
+for pool_id in $pool_ids; do
+  aws cognito-idp delete-user-pool --user-pool-id "$pool_id" --region "$AWS_REGION" 2>/dev/null && echo "  Deleted $USER_POOL_NAME ($pool_id)" || true
+done
+identity_pool_ids=$(aws cognito-identity list-identity-pools --max-results 60 --region "$AWS_REGION" --query "IdentityPools[?IdentityPoolName=='$IDENTITY_POOL_NAME'].IdentityPoolId" --output text 2>/dev/null || true)
+for identity_pool_id in $identity_pool_ids; do
+  aws cognito-identity delete-identity-pool --identity-pool-id "$identity_pool_id" --region "$AWS_REGION" 2>/dev/null && echo "  Deleted $IDENTITY_POOL_NAME ($identity_pool_id)" || true
+done
 
-# 10. Cognito Identity Pool
-echo "=== Cleaning Cognito Identity Pool ==="
-identity_pool_id=$(aws cognito-identity list-identity-pools --max-results 20 --region "$AWS_REGION" --query "IdentityPools[?IdentityPoolName=='fleet_tracking_identity_pool'].IdentityPoolId" --output text 2>/dev/null)
-if [ -n "$identity_pool_id" ] && [ "$identity_pool_id" != "None" ]; then
-  aws cognito-identity delete-identity-pool --identity-pool-id "$identity_pool_id" --region "$AWS_REGION" 2>/dev/null && echo "  Deleted fleet_tracking_identity_pool" || true
-fi
-
-# 11. Location Service
-echo "=== Cleaning Location Service ==="
+# 8. Location Service
+echo "=== Deleting Location Service Resources ==="
 aws location delete-tracker --tracker-name "$FLEET_TRACKER" --region "$AWS_REGION" 2>/dev/null && echo "  Deleted $FLEET_TRACKER" || true
 aws location delete-geofence-collection --collection-name "$FLEET_GEOFENCE_COLLECTION" --region "$AWS_REGION" 2>/dev/null && echo "  Deleted $FLEET_GEOFENCE_COLLECTION" || true
 aws location delete-map --map-name "fleet-map" --region "$AWS_REGION" 2>/dev/null && echo "  Deleted fleet-map" || true
 aws location delete-route-calculator --calculator-name "fleet-routes" --region "$AWS_REGION" 2>/dev/null && echo "  Deleted fleet-routes" || true
 aws location delete-place-index --index-name "fleet-places" --region "$AWS_REGION" 2>/dev/null && echo "  Deleted fleet-places" || true
 
-# 12. S3 Buckets
-echo "=== Cleaning S3 Buckets ==="
-for bucket in $(aws s3 ls 2>/dev/null | grep -E "fleet-dashboard-|fleet-gps-archive-" | awk '{print $3}'); do
+# 9. S3 buckets
+echo "=== Deleting S3 Buckets ==="
+for bucket in $(aws s3api list-buckets --query "Buckets[?starts_with(Name, 'fleet-dashboard-') || starts_with(Name, 'fleet-gps-archive-')].Name" --output text 2>/dev/null || true); do
   echo "  Emptying and deleting $bucket..."
-  aws s3 rm "s3://$bucket" --recursive --region "$AWS_REGION" 2>/dev/null || true
-  aws s3 rb "s3://$bucket" --region "$AWS_REGION" 2>/dev/null && echo "  Deleted $bucket" || true
+  aws s3 rm "s3://$bucket" --recursive 2>/dev/null || true
+  aws s3 rb "s3://$bucket" 2>/dev/null && echo "  Deleted $bucket" || true
 done
 
-# 13. Secrets Manager
-echo "=== Cleaning Secrets Manager ==="
-for secret in $(aws secretsmanager list-secrets --region "$AWS_REGION" --query "SecretList[?contains(Name, 'fleet')].Name" --output text 2>/dev/null); do
-  aws secretsmanager delete-secret --secret-id "$secret" --force-delete-without-recovery --region "$AWS_REGION" 2>/dev/null && echo "  Deleted $secret" || true
+# 10. Secrets Manager (only this sample's secrets)
+echo "=== Deleting Secrets ==="
+for secret in $(aws secretsmanager list-secrets --region "$AWS_REGION" --filters "Key=name,Values=$SECRET_PREFIX" --query "SecretList[*].Name" --output text 2>/dev/null || true); do
+  aws secretsmanager delete-secret --secret-id "$secret" --force-delete-without-recovery --region "$AWS_REGION" >/dev/null 2>&1 && echo "  Deleted $secret" || true
 done
 
-# 14. SSM Parameters
-echo "=== Cleaning SSM Parameters ==="
+# 11. SSM parameters
+echo "=== Deleting SSM Parameters ==="
 params=$(aws ssm describe-parameters --region "$AWS_REGION" --parameter-filters "Key=Name,Option=BeginsWith,Values=/fleet-tracking/" --query "Parameters[*].Name" --output text 2>/dev/null || true)
 for param in $params; do
   aws ssm delete-parameter --name "$param" --region "$AWS_REGION" 2>/dev/null && echo "  Deleted $param" || true
 done
 
-# 15. CloudWatch Log Groups
-echo "=== Cleaning CloudWatch Log Groups ==="
+# 12. CloudWatch log groups (Lambda creates these at runtime, outside CDK)
+echo "=== Deleting CloudWatch Log Groups ==="
 for prefix in "/aws/lambda/Fleet" "/aws/apigateway/fleet"; do
   log_groups=$(aws logs describe-log-groups --log-group-name-prefix "$prefix" --region "$AWS_REGION" --query "logGroups[*].logGroupName" --output text 2>/dev/null || true)
   for lg in $log_groups; do
@@ -130,113 +144,90 @@ for prefix in "/aws/lambda/Fleet" "/aws/apigateway/fleet"; do
   done
 done
 
-# 16. SNS Topics
-echo "=== Cleaning SNS Topics ==="
-sns_arn="arn:aws:sns:$AWS_REGION:$ACCOUNT_ID:fleet-ops-alerts"
-aws sns delete-topic --topic-arn "$sns_arn" --region "$AWS_REGION" 2>/dev/null && echo "  Deleted fleet-ops-alerts" || true
-
-# 17. WAF WebACLs and IP Sets (Regional scope)
-echo "=== Cleaning WAF Resources (Regional) ==="
-for acl_name in "fleet-api-waf"; do
-  acl_info=$(aws wafv2 list-web-acls --scope REGIONAL --region "$AWS_REGION" --query "WebACLs[?Name=='$acl_name'].[Id,LockToken]" --output text 2>/dev/null)
-  if [ -n "$acl_info" ] && [ "$acl_info" != "None" ]; then
-    acl_id=$(echo "$acl_info" | awk '{print $1}')
-    lock_token=$(echo "$acl_info" | awk '{print $2}')
-    aws wafv2 delete-web-acl --name "$acl_name" --scope REGIONAL --id "$acl_id" --lock-token "$lock_token" --region "$AWS_REGION" 2>/dev/null && echo "  Deleted $acl_name" || true
+# 13. WAF web ACLs, then IP sets (an IP set cannot be deleted while an ACL uses it)
+delete_waf() { # scope region kind name
+  local scope=$1 region=$2 kind=$3 name=$4 info
+  if [ "$kind" = "web-acl" ]; then
+    info=$(aws wafv2 list-web-acls --scope "$scope" --region "$region" --query "WebACLs[?Name=='$name'].[Id,LockToken]" --output text 2>/dev/null || true)
+  else
+    info=$(aws wafv2 list-ip-sets --scope "$scope" --region "$region" --query "IPSets[?Name=='$name'].[Id,LockToken]" --output text 2>/dev/null || true)
   fi
-done
+  [ -z "$info" ] && return 0
+  aws wafv2 "delete-$kind" --name "$name" --scope "$scope" --id "$(echo "$info" | awk '{print $1}')" --lock-token "$(echo "$info" | awk '{print $2}')" --region "$region" 2>/dev/null \
+    && echo "  Deleted $name" || echo "  Failed to delete $name"
+}
+echo "=== Deleting WAF Resources ==="
+delete_waf REGIONAL "$AWS_REGION" web-acl fleet-api-waf
+delete_waf REGIONAL "$AWS_REGION" ip-set fleet-api-deployer-ipv4-set
+delete_waf REGIONAL "$AWS_REGION" ip-set fleet-api-deployer-ipv6-set
+delete_waf CLOUDFRONT "$CLOUDFRONT_WAF_REGION" web-acl fleet-dashboard-waf
+delete_waf CLOUDFRONT "$CLOUDFRONT_WAF_REGION" ip-set fleet-deployer-ipv4-set
+delete_waf CLOUDFRONT "$CLOUDFRONT_WAF_REGION" ip-set fleet-deployer-ipv6-set
 
-for ip_set_name in "fleet-api-deployer-ip-set"; do
-  ip_set_info=$(aws wafv2 list-ip-sets --scope REGIONAL --region "$AWS_REGION" --query "IPSets[?Name=='$ip_set_name'].[Id,LockToken]" --output text 2>/dev/null)
-  if [ -n "$ip_set_info" ] && [ "$ip_set_info" != "None" ]; then
-    ip_set_id=$(echo "$ip_set_info" | awk '{print $1}')
-    lock_token=$(echo "$ip_set_info" | awk '{print $2}')
-    aws wafv2 delete-ip-set --name "$ip_set_name" --scope REGIONAL --id "$ip_set_id" --lock-token "$lock_token" --region "$AWS_REGION" 2>/dev/null && echo "  Deleted $ip_set_name" || true
-  fi
-done
-
-# 18. WAF WebACLs and IP Sets (CloudFront scope)
-# CloudFront WAF resources are global and queried via us-east-1 — this is an AWS constraint.
-echo "=== Cleaning WAF Resources (CloudFront) ==="
-for acl_name in "fleet-dashboard-waf"; do
-  acl_info=$(aws wafv2 list-web-acls --scope CLOUDFRONT --region "$CLOUDFRONT_WAF_REGION" --query "WebACLs[?Name=='$acl_name'].[Id,LockToken]" --output text 2>/dev/null)
-  if [ -n "$acl_info" ] && [ "$acl_info" != "None" ]; then
-    acl_id=$(echo "$acl_info" | awk '{print $1}')
-    lock_token=$(echo "$acl_info" | awk '{print $2}')
-    aws wafv2 delete-web-acl --name "$acl_name" --scope CLOUDFRONT --id "$acl_id" --lock-token "$lock_token" --region "$CLOUDFRONT_WAF_REGION" 2>/dev/null && echo "  Deleted $acl_name" || true
-  fi
-done
-
-for ip_set_name in "fleet-deployer-ipv4-set" "fleet-deployer-ipv6-set"; do
-  ip_set_info=$(aws wafv2 list-ip-sets --scope CLOUDFRONT --region "$CLOUDFRONT_WAF_REGION" --query "IPSets[?Name=='$ip_set_name'].[Id,LockToken]" --output text 2>/dev/null)
-  if [ -n "$ip_set_info" ] && [ "$ip_set_info" != "None" ]; then
-    ip_set_id=$(echo "$ip_set_info" | awk '{print $1}')
-    lock_token=$(echo "$ip_set_info" | awk '{print $2}')
-    aws wafv2 delete-ip-set --name "$ip_set_name" --scope CLOUDFRONT --id "$ip_set_id" --lock-token "$lock_token" --region "$CLOUDFRONT_WAF_REGION" 2>/dev/null && echo "  Deleted $ip_set_name" || true
-  fi
-done
-
-# 19. Force delete stuck CloudFormation stacks
-echo "=== Cleaning Stuck CloudFormation Stacks ==="
-for stack in FleetMonitoringStack FleetHostingStack FleetApiStack FleetLocationStack FleetIngestionStack FleetIoTStack FleetPhase2TablesStack; do
-  status=$(aws cloudformation describe-stacks --stack-name "$stack" --region "$AWS_REGION" --query "Stacks[0].StackStatus" --output text 2>/dev/null || echo "NOT_FOUND")
-  if [[ "$status" != "NOT_FOUND" ]] && [[ "$status" != "DELETE_COMPLETE" ]]; then
-    echo "  Force deleting $stack (status: $status)..."
-    aws cloudformation delete-stack --stack-name "$stack" --region "$AWS_REGION" 2>/dev/null || true
-  fi
-done
-
-# 20. Orphaned Lambda Functions (CDK custom resource handlers)
-echo "=== Cleaning Orphaned Lambda Functions ==="
-orphan_lambdas=$(aws lambda list-functions --region "$AWS_REGION" --query "Functions[?starts_with(FunctionName, 'FleetIoTStack-') || starts_with(FunctionName, 'FleetApiStack-') || starts_with(FunctionName, 'FleetLocationStack-') || starts_with(FunctionName, 'FleetIngestionStack-') || starts_with(FunctionName, 'FleetHostingStack-') || starts_with(FunctionName, 'FleetMonitoringStack-')].FunctionName" --output text 2>/dev/null || true)
-for fn in $orphan_lambdas; do
+# 14. Lambda functions and IAM roles left by a stack that failed to delete
+echo "=== Deleting Leftover Lambda Functions and IAM Roles ==="
+STACK_PREFIX_QUERY="starts_with(@, 'FleetIoTStack-') || starts_with(@, 'FleetApiStack-') || starts_with(@, 'FleetLocationStack-') || starts_with(@, 'FleetIngestionStack-') || starts_with(@, 'FleetHostingStack-') || starts_with(@, 'FleetMonitoringStack-') || starts_with(@, 'FleetPhase2TablesStack-')"
+for fn in $(aws lambda list-functions --region "$AWS_REGION" --query "Functions[].FunctionName | [?$STACK_PREFIX_QUERY]" --output text 2>/dev/null || true); do
   aws lambda delete-function --function-name "$fn" --region "$AWS_REGION" 2>/dev/null && echo "  Deleted $fn" || true
 done
-
-# 21. Orphaned IAM Roles (CDK-created roles that may remain)
-echo "=== Cleaning Orphaned IAM Roles ==="
-orphan_roles=$(aws iam list-roles --query "Roles[?starts_with(RoleName, 'FleetIoTStack-') || starts_with(RoleName, 'FleetApiStack-') || starts_with(RoleName, 'FleetLocationStack-') || starts_with(RoleName, 'FleetIngestionStack-') || starts_with(RoleName, 'FleetHostingStack-') || starts_with(RoleName, 'FleetMonitoringStack-')].RoleName" --output text 2>/dev/null || true)
-for role in $orphan_roles; do
-  # First detach all managed policies
-  attached_policies=$(aws iam list-attached-role-policies --role-name "$role" --query "AttachedPolicies[].PolicyArn" --output text 2>/dev/null || true)
-  for policy_arn in $attached_policies; do
+for role in $(aws iam list-roles --query "Roles[].RoleName | [?$STACK_PREFIX_QUERY]" --output text 2>/dev/null || true); do
+  for policy_arn in $(aws iam list-attached-role-policies --role-name "$role" --query "AttachedPolicies[].PolicyArn" --output text 2>/dev/null || true); do
     aws iam detach-role-policy --role-name "$role" --policy-arn "$policy_arn" 2>/dev/null || true
   done
-  # Delete inline policies
-  inline_policies=$(aws iam list-role-policies --role-name "$role" --query "PolicyNames[]" --output text 2>/dev/null || true)
-  for policy_name in $inline_policies; do
+  for policy_name in $(aws iam list-role-policies --role-name "$role" --query "PolicyNames[]" --output text 2>/dev/null || true); do
     aws iam delete-role-policy --role-name "$role" --policy-name "$policy_name" 2>/dev/null || true
   done
-  # Delete the role
+  for profile in $(aws iam list-instance-profiles-for-role --role-name "$role" --query "InstanceProfiles[].InstanceProfileName" --output text 2>/dev/null || true); do
+    aws iam remove-role-from-instance-profile --instance-profile-name "$profile" --role-name "$role" 2>/dev/null || true
+  done
   aws iam delete-role --role-name "$role" 2>/dev/null && echo "  Deleted role $role" || true
 done
 
-# 22. Orphaned IoT Certificates (not attached to things)
-echo "=== Cleaning Orphaned IoT Certificates ==="
-all_certs=$(aws iot list-certificates --region "$AWS_REGION" --query "certificates[].certificateId" --output text 2>/dev/null || true)
-for cert_id in $all_certs; do
-  cert_arn="arn:aws:iot:$AWS_REGION:$ACCOUNT_ID:cert/$cert_id"
-  # Check if attached to any things
-  attached_things=$(aws iot list-principal-things --principal "$cert_arn" --region "$AWS_REGION" --query "things[]" --output text 2>/dev/null || true)
-  if [ -z "$attached_things" ]; then
-    # Detach any policies
-    attached_policies=$(aws iot list-attached-policies --target "$cert_arn" --region "$AWS_REGION" --query "policies[].policyName" --output text 2>/dev/null || true)
-    for policy in $attached_policies; do
-      aws iot detach-policy --policy-name "$policy" --target "$cert_arn" --region "$AWS_REGION" 2>/dev/null || true
-    done
-    # Deactivate and delete
-    aws iot update-certificate --certificate-id "$cert_id" --new-status INACTIVE --region "$AWS_REGION" 2>/dev/null || true
-    aws iot delete-certificate --certificate-id "$cert_id" --region "$AWS_REGION" 2>/dev/null && echo "  Deleted orphaned certificate $cert_id" || true
-  fi
+# 15. Wait for asynchronous deletions. Tables and the stream stay in DELETING for a
+# while, and a deploy started before they are gone fails with "already exists".
+echo "=== Waiting for Deletions to Finish ==="
+for table in "${TABLES[@]}"; do
+  aws dynamodb wait table-not-exists --table-name "$table" --region "$AWS_REGION" 2>/dev/null || true
 done
+aws kinesis wait stream-not-exists --stream-name "$GPS_STREAM" --region "$AWS_REGION" 2>/dev/null || true
 
-# 23. Local certificates
-echo "=== Cleaning Local Certificates ==="
+# 16. Local certificate files
+echo "=== Deleting Local Certificates ==="
 if [ -d "./certs" ]; then
-  rm -rf ./certs/vehicle-*
+  rm -f ./certs/vehicle-*
   echo "  Removed local certificate files"
 fi
 
+# 17. Check that nothing with a fixed name is left
+echo "=== Checking for Leftover Resources ==="
+leftovers=()
+for stack in "${STACKS[@]}"; do
+  aws cloudformation describe-stacks --stack-name "$stack" --region "$AWS_REGION" >/dev/null 2>&1 && leftovers+=("stack $stack")
+done
+for table in "${TABLES[@]}"; do
+  aws dynamodb describe-table --table-name "$table" --region "$AWS_REGION" >/dev/null 2>&1 && leftovers+=("table $table")
+done
+aws kinesis describe-stream-summary --stream-name "$GPS_STREAM" --region "$AWS_REGION" >/dev/null 2>&1 && leftovers+=("kinesis $GPS_STREAM")
+for queue_name in "${QUEUES[@]}"; do
+  aws sqs get-queue-url --queue-name "$queue_name" --region "$AWS_REGION" >/dev/null 2>&1 && leftovers+=("queue $queue_name")
+done
+for topic in "${TOPICS[@]}"; do
+  aws sns get-topic-attributes --topic-arn "arn:aws:sns:$AWS_REGION:$ACCOUNT_ID:$topic" --region "$AWS_REGION" >/dev/null 2>&1 && leftovers+=("topic $topic")
+done
+[ -n "$(aws cognito-idp list-user-pools --max-results 60 --region "$AWS_REGION" --query "UserPools[?Name=='$USER_POOL_NAME'].Id" --output text 2>/dev/null)" ] && leftovers+=("user pool $USER_POOL_NAME")
+aws iot describe-thing-group --thing-group-name "$FLEET_THING_GROUP" --region "$AWS_REGION" >/dev/null 2>&1 && leftovers+=("thing group $FLEET_THING_GROUP")
+aws iot get-policy --policy-name "$FLEET_VEHICLE_POLICY" --region "$AWS_REGION" >/dev/null 2>&1 && leftovers+=("iot policy $FLEET_VEHICLE_POLICY")
+aws location describe-tracker --tracker-name "$FLEET_TRACKER" --region "$AWS_REGION" >/dev/null 2>&1 && leftovers+=("tracker $FLEET_TRACKER")
+aws location describe-geofence-collection --collection-name "$FLEET_GEOFENCE_COLLECTION" --region "$AWS_REGION" >/dev/null 2>&1 && leftovers+=("geofence collection $FLEET_GEOFENCE_COLLECTION")
+[ -n "$(aws secretsmanager list-secrets --region "$AWS_REGION" --filters "Key=name,Values=$SECRET_PREFIX" --query "SecretList[*].Name" --output text 2>/dev/null)" ] && leftovers+=("secrets $SECRET_PREFIX*")
+
 echo ""
 echo "======================================="
-echo "Post-cleanup complete!"
+if [ ${#leftovers[@]} -eq 0 ]; then
+  echo "Post-cleanup complete. No fleet resources remain in $AWS_REGION."
+else
+  echo "Post-cleanup finished, but these resources still exist:"
+  printf '  - %s\n' "${leftovers[@]}"
+  echo "Run this script again. If they remain, delete them in the console."
+  exit 1
+fi

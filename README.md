@@ -244,7 +244,8 @@ See [CloudWatch Monitoring Guide](./docs/cloudwatch.md) for thresholds, custom m
 # 3. Destroy all CDK stacks
 cd infra && npx cdk destroy --all --force && cd ..
 
-# 4. Remove orphaned resources (certificates, log groups, S3 buckets)
+# 4. Remove what CDK keeps (tables, stream, user pool) and orphaned resources, then
+#    check nothing is left. Exits 1 and lists any leftovers; a redeploy fails until they are gone.
 ./scripts/post-cleanup.sh
 ```
 

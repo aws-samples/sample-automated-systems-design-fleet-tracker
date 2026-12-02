@@ -13,23 +13,22 @@ echo "Fleet Tracking Platform - Pre-Cleanup"
 echo "======================================"
 echo "Region: $AWS_REGION"
 echo ""
-echo "This script detaches resources that block CDK stack deletion."
+echo "This script removes resources that block CDK stack deletion."
 echo ""
 
-# 1. IoT Certificates - detach from Things and Policies (but don't delete - CDK manages them)
-echo "=== Detaching IoT Certificates ==="
+# 1. IoT certificates. provision-devices.sh creates them outside CDK, so CDK cannot
+# delete them. Detach each from its Thing and the vehicle policy, then delete it.
+echo "=== Deleting Vehicle IoT Certificates ==="
 for thing in "${FLEET_VEHICLES[@]}"; do
   cert_arns=$(aws iot list-thing-principals --thing-name "$thing" --region "$AWS_REGION" --query 'principals[*]' --output text 2>/dev/null || true)
-  if [ -n "$cert_arns" ]; then
-    for cert_arn in $cert_arns; do
-      cert_id=$(echo "$cert_arn" | cut -d'/' -f2)
-      echo "  Detaching certificate $cert_id from $thing..."
-      aws iot detach-thing-principal --thing-name "$thing" --principal "$cert_arn" --region "$AWS_REGION" 2>/dev/null || true
-      aws iot detach-policy --policy-name "$FLEET_VEHICLE_POLICY" --target "$cert_arn" --region "$AWS_REGION" 2>/dev/null || true
-      # Deactivate certificate so it can be deleted by CDK
-      aws iot update-certificate --certificate-id "$cert_id" --new-status INACTIVE --region "$AWS_REGION" 2>/dev/null || true
-    done
-  fi
+  for cert_arn in $cert_arns; do
+    cert_id=$(echo "$cert_arn" | cut -d'/' -f2)
+    echo "  Deleting certificate $cert_id from $thing..."
+    aws iot detach-thing-principal --thing-name "$thing" --principal "$cert_arn" --region "$AWS_REGION" 2>/dev/null || true
+    aws iot detach-policy --policy-name "$FLEET_VEHICLE_POLICY" --target "$cert_arn" --region "$AWS_REGION" 2>/dev/null || true
+    aws iot update-certificate --certificate-id "$cert_id" --new-status INACTIVE --region "$AWS_REGION" 2>/dev/null || true
+    aws iot delete-certificate --certificate-id "$cert_id" --region "$AWS_REGION" 2>/dev/null || true
+  done
 done
 
 # 2. Remove Things from Thing Group (allows Thing Group deletion)
@@ -39,16 +38,14 @@ for thing in "${FLEET_VEHICLES[@]}"; do
 done
 
 # 3. Delete geofences from collection (allows Geofence Collection deletion)
-echo "=== Cleaning Geofences ==="
-# List and delete all geofences in the geofence collection
-geofence_ids=$(aws location list-geofences --collection-name "$FLEET_GEOFENCE_COLLECTION" --region "$AWS_REGION" --query "Entries[*].GeofenceId" --output text 2>/dev/null || true)
-if [ -n "$geofence_ids" ]; then
-  for gf_id in $geofence_ids; do
-    echo "  Deleting geofence $gf_id..."
-  done
-  # Batch delete (up to 10 at a time)
-  aws location batch-delete-geofence --collection-name "$FLEET_GEOFENCE_COLLECTION" --geofence-ids $geofence_ids --region "$AWS_REGION" 2>/dev/null || true
-fi
+echo "=== Deleting Geofences ==="
+geofence_ids=($(aws location list-geofences --collection-name "$FLEET_GEOFENCE_COLLECTION" --region "$AWS_REGION" --query "Entries[*].GeofenceId" --output text 2>/dev/null || true))
+# batch-delete-geofence accepts at most 10 IDs per call
+for ((i = 0; i < ${#geofence_ids[@]}; i += 10)); do
+  batch=("${geofence_ids[@]:i:10}")
+  aws location batch-delete-geofence --collection-name "$FLEET_GEOFENCE_COLLECTION" --geofence-ids "${batch[@]}" --region "$AWS_REGION" >/dev/null 2>&1 \
+    && echo "  Deleted ${#batch[@]} geofences" || echo "  Failed to delete: ${batch[*]}"
+done
 
 # 4. Disconnect tracker from geofence collection (allows Tracker deletion)
 echo "=== Disconnecting Tracker Consumer ==="
